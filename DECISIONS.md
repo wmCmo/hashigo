@@ -981,6 +981,11 @@ words, the reason, and the measurement that settled it.
     tonight"*. It covers every card due within 3 days plus `new.limit × 4` new cards
     (`upcomingCardIds`), three cards at a time through the same `cardGaps` path as 62, and
     stops after 5 failing cards in a row (offline). It never redoes an existing part.
+    * 2026-11-25: a clip counts as present only if THIS device holds its bytes
+      (`playableAudioHash`), the same test playback uses. 数隻's word and sentence clips sat
+      in the Worker's cache from Nov 12, yet the phone showed "try again" offline: the fill
+      had seen their addresses and skipped them. A failing part no longer stops the rest of
+      its card. Without a store (`scripts/fill-generations.ts`) the old address test stays.
 
 ## Ratified 2026-08-22 — small calls an agent had made without authority
 

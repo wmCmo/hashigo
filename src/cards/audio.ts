@@ -66,6 +66,22 @@ export function resolveAudioHash(
   return audioHashCandidates(db, cardId, address)[0] ?? null;
 }
 
+export function playableAudioHash(
+  db: SqliteHandle,
+  cardId: string,
+  address: AudioAddress,
+  store: BlobStore | null = null,
+): string | null {
+  for (const hash of audioHashCandidates(db, cardId, address)) {
+    const inline = db.prepare("SELECT bytes IS NOT NULL AS held FROM blobs WHERE hash = ?").get(hash) as
+      | { held: number }
+      | undefined;
+    if (inline === undefined) continue;
+    if (Number(inline.held) === 1 || (store !== null && store.has(hash))) return hash;
+  }
+  return null;
+}
+
 export function cardAudioResolver(
   db: SqliteHandle,
   cardId: string,

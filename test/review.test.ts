@@ -1152,6 +1152,19 @@ describe.skipIf(!HAS_CORPUS)("cardGaps", () => {
     }
   });
 
+  it("with a store, a clip counts only if this device holds its bytes — an address alone is a gap", () => {
+    const db = openDatabase(DB, { readOnly: true, applySchema: false });
+    try {
+      const store = (held: boolean) => ({ has: () => held }) as unknown as BlobStore;
+      expect(cardGaps(db, "01HxiZut", undefined, store(true))).toEqual([]);
+      const bare = cardGaps(db, "01HxiZut", undefined, store(false));
+      expect(bare.length).toBeGreaterThan(0);
+      expect(bare.every((gap) => gap.kind === "speech")).toBe(true);
+    } finally {
+      db.close();
+    }
+  });
+
   it("never offers furigana — the Worker cannot make one, and a reading is drilled", () => {
     const { db, done } = withNewWord("係数テスト");
     try {

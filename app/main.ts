@@ -1268,14 +1268,18 @@ function autoFill(cardId: string, options: { readonly force?: boolean } = {}): P
 
 async function makeCardGaps(cardId: string): Promise<{ made: number; failure: string | null }> {
   let made = 0;
+  let failure: string | null = null;
   try {
-    for (let pass = 0; pass < 3; pass += 1) {
+    for (let pass = 0; pass < 3 && failure === null; pass += 1) {
       const reply = await ask<"cardGaps">({ kind: "cardGaps", cardId });
       if (reply.gaps.length === 0) break;
       let progress = 0;
       for (const gap of reply.gaps) {
         const result = await generateGap(gap);
-        if ("failure" in result) return { made, failure: result.failure };
+        if ("failure" in result) {
+          failure ??= result.failure;
+          continue;
+        }
         if ("text" in result) {
           await ask<"storeGeneration">({ kind: "storeGeneration", cardId, slot: gap, text: result.text });
         } else {
@@ -1293,7 +1297,7 @@ async function makeCardGaps(cardId: string): Promise<{ made: number; failure: st
   } catch (cause) {
     return { made, failure: (cause as Error).message };
   }
-  return { made, failure: null };
+  return { made, failure };
 }
 
 async function fillGaps(cardId: string): Promise<boolean> {

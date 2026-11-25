@@ -1528,7 +1528,7 @@ function cardGapsFor(request: CardGapsRequest): void {
     | { local: number }
     | undefined;
   const local = row?.local === 1;
-  post({ kind: "cardGaps", id: request.id, local, gaps: cardGaps(db, request.cardId) });
+  post({ kind: "cardGaps", id: request.id, local, gaps: cardGaps(db, request.cardId, undefined, store) });
 }
 
 function upcomingCardsFor(request: UpcomingCardsRequest): void {

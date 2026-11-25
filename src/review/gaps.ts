@@ -1,5 +1,6 @@
 import { generationIdentity, lookupGeneration } from "../blobs/generation.js";
-import { resolveAudioHash } from "../cards/audio.js";
+import { playableAudioHash, resolveAudioHash } from "../cards/audio.js";
+import type { BlobStore } from "../blobs/store.js";
 import { resolveDescriptorText } from "../generate/store.js";
 import type { SqliteHandle } from "../db/browser.js";
 import { memoryDocument, renderSides } from "../render/index.js";
@@ -57,6 +58,7 @@ export function cardGaps(
   db: SqliteHandle,
   cardId: string,
   kinds: ReadonlySet<string> = FILLABLE_KINDS,
+  store?: BlobStore | null,
 ): CardGap[] {
   const prepared = prepareCard({ db, cardId, direction: "forward" });
   if (prepared === null) return [];
@@ -79,7 +81,9 @@ export function cardGaps(
     seen.add(key);
     const present =
       request.kind === "speech"
-        ? resolveAudioHash(db, cardId, { origin: "generator", request }) !== null
+        ? (store === undefined
+            ? resolveAudioHash(db, cardId, { origin: "generator", request })
+            : playableAudioHash(db, cardId, { origin: "generator", request }, store)) !== null
         : lookupGeneration(db, identity) !== null && resolveDescriptorText(db, request) !== null;
     if (present) continue;
     const word = request.kind === "speech" ? wordPronunciation(db, cardId, String(request.text)) : null;
