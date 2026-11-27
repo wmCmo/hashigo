@@ -2574,6 +2574,15 @@ body.sidebar-open .sidebar-scrim {
 
 /* A real tap target, not a 10px glyph — his rule that every operation works on a
    phone applies to expanding a deck as much as to grading one. */
+.tree-divider {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: var(--space-2) var(--space-3);
+}
+.tree-everything .tree-twist {
+  color: var(--ink);
+}
+
 .tree-twist {
   color: var(--muted);
   display: inline-block;

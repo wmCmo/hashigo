@@ -96,9 +96,19 @@ let cycleReported = false;
 
 function paintTree(total: number): void {
   deckList.replaceChildren();
-  const everything = navRow("everything", total, 0, 0, null, false);
+  const due = deckIndex.reduce((n, d) => n + d.due, 0);
+  const everything = navRow("everything", total, due, 0, null, false);
+  everything.classList.add("tree-everything");
+  setIcon(everything.querySelector(".tree-twist") as HTMLElement, "stack");
+  everything.setAttribute(
+    "aria-label",
+    `everything — all decks, ${due > 0 ? `${due.toLocaleString()} due · ` : ""}${total.toLocaleString()} cards`,
+  );
   everything.addEventListener("click", () => void openGallery(null));
   deckList.appendChild(everything);
+  const divider = document.createElement("hr");
+  divider.className = "tree-divider";
+  deckList.appendChild(divider);
   for (const root of childrenOf(null)) deckList.appendChild(deckNode(root, 0));
 
   const add = document.createElement("button");
