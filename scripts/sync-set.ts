@@ -54,6 +54,10 @@ for (const { deviceId } of peers) {
   }
 }
 if (freshest === null) throw new Error("no device payload in the mailbox");
+// Cards made by scripts/cards-add.ts live in its own slot until a device sends
+// them back. Read it too, so a fix to a card made minutes ago is not refused as
+// "no such card" (2026-11-28: six 四字熟語 Reference links).
+const made = await payloadOf("dev-cards-add");
 
 const now = new Date().toISOString();
 const values = new Map<string, { cardId: string; fieldId: string; value: string }>();
@@ -76,7 +80,7 @@ for (const want of wants) {
   clocks.set(want.cardId, now);
 }
 
-const flags = new Map(freshest.cardFlags.map((f) => [f.cardId, f]));
+const flags = new Map([...(made?.cardFlags ?? []), ...freshest.cardFlags].map((f) => [f.cardId, f]));
 const fieldValues = [...values.values()];
 const payload: SyncPayload = {
   syncVersion: freshest.syncVersion,
@@ -116,6 +120,7 @@ copyFileSync("build/hashigo.db", file);
 const db = openDatabase(file, { applySchema: false });
 try {
   mergeSync(db, freshest);
+  if (made !== null) mergeSync(db, made);
   const cards = [...new Set(fieldValues.map((v) => v.cardId))];
   const snapshot = (): Map<string, string> =>
     new Map(
