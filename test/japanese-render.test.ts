@@ -44,6 +44,7 @@ import {
 import {
   attachDraw,
   drawSettings,
+  brushColorOf,
   DRAW_DATA,
   DRAW_DEFAULTS,
   type DrawContext,
@@ -602,6 +603,21 @@ describe("<draw> renders as a canvas", () => {
     expect(drawSettings({ height: "200px" }).height).toBe("200px");
     expect(drawSettings({})).toEqual(DRAW_DEFAULTS);
     expect(drawSettings({ height: "400" }).height).toBe("400px");
+  });
+
+  it("a currentColor brush takes the canvas's CSS colour — the theme's ink (2026-11-28)", () => {
+    // Zach's templates said #FFFFFF: white strokes on the light theme's light canvas.
+    expect(brushColorOf("#FFFFFF", {})).toBe("#FFFFFF");
+    const real = globalThis.getComputedStyle;
+    try {
+      globalThis.getComputedStyle = (() => ({ color: "rgb(38, 38, 38)" })) as never;
+      expect(brushColorOf("currentColor", {})).toBe("rgb(38, 38, 38)");
+      expect(brushColorOf("currentcolor", {})).toBe("rgb(38, 38, 38)");
+      globalThis.getComputedStyle = (() => { throw new Error("no DOM"); }) as never;
+      expect(brushColorOf("currentColor", {})).toBe(DRAW_DEFAULTS.brushColor);
+    } finally {
+      globalThis.getComputedStyle = real;
+    }
   });
 });
 

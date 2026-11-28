@@ -80,6 +80,24 @@ export function drawSettings(attributes: Readonly<Record<string, string>> = {}):
   };
 }
 
+/**
+ * `brushColor="currentColor"` draws in the canvas's own CSS `color`, which the
+ * stylesheet sets to the theme's ink — white on dark, dark on light. Zach,
+ * 2026-11-28: his templates said `#FFFFFF` (Mochi was dark-only), so on the light
+ * theme his strokes were white on a light grey canvas. Read at every stroke, so a
+ * theme change applies from the next stroke on. Any other value is drawn as is.
+ */
+export function brushColorOf(brushColor: string, surface: unknown): string {
+  if (brushColor.toLowerCase() !== "currentcolor") return brushColor;
+  try {
+    const color = getComputedStyle(surface as Element).color;
+    if (color !== "") return color;
+  } catch {
+    // Not in a browser, or not an element: fall through.
+  }
+  return DRAW_DEFAULTS.brushColor;
+}
+
 function cssLength(value: string): string {
   return /^\d+$/.test(value) ? `${value}px` : value;
 }
@@ -171,7 +189,7 @@ export function attachDraw(
   function brush(): void {
     if (context === null) return;
     context.lineWidth = settings.brushRadius * 2;
-    context.strokeStyle = settings.brushColor;
+    context.strokeStyle = brushColorOf(settings.brushColor, surface);
     context.lineCap = "round";
     context.lineJoin = "round";
   }

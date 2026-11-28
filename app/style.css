@@ -2472,6 +2472,9 @@ body.sidebar-open .sidebar-scrim {
    It sits 1px outside the canvas, which the card's own 16px padding absorbs. */
 .hashigo-draw {
   background: var(--sunk);
+  /* The ink a `brushColor="currentColor"` stroke takes (`brushColorOf` in
+     src/render/draw.ts): white on dark, dark on light. */
+  color: var(--ink-bright);
   display: block;
   /* `attachDraw` sets touch-action itself — without it the first finger movement
      is read as a scroll and the stroke never arrives, which is exactly what "i
