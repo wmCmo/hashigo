@@ -209,8 +209,11 @@ module-level variables were readable and writable by 125 functions.
 
 ```plaintext
 main.ts            the entry point and the REVIEW SCREEN: the session, the card,
-                   the preview and card editor, boot. ~3,400 lines, and the heart.
+                   the preview and card editor, boot. ~1,900 lines, and the heart.
 shell.ts           the port main.ts provides at boot — what features still need from it
+generation.ts      generated sentences, translations and clips: fill, retry, redo
+boot-screen.ts     the download readout, the climbing mark, the first sync
+backlinks.ts       "found in" and "N cards link here"
 worker-client.ts   the worker and `ask`          layers.ts   the modal stack
 ui.ts / dom.ts     say, the dialogs, the boot log, `el`
 sidebar.ts         the tree, templates, sync dot — OWNS deckIndex, templateChoices
@@ -228,6 +231,10 @@ deck-menu.ts  appearance.ts  backup-ui.ts
    feature needs and `main.ts` still owns; when that thing is extracted, the member
    leaves and becomes a direct import. It started the day at four, grew to ten while
    the features came out, and ended at five — all of them review-screen or preview.
+   On 2026-11-28 the second split (2,830 → 1,891 lines) moved `generation.ts` out and
+   it grew by four (`currentCard`, `scaleSides`, `remountAfterEdit`, `showCardAt`):
+   generation redraws the review card, which `main.ts` still owns. They leave when
+   the review card does.
 2. **Features may import each other.** The sidebar opens the gallery, the gallery
    calls card operations, the palette reads the sidebar's templates — they only
    ever call each other's functions after load, which ES modules handle.
