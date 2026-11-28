@@ -1003,6 +1003,58 @@ describe("the queue", () => {
     db.close();
   });
 
+  it("chains: a 熟語 waits for the words it links to, and they wait for their kanji — decision 74", () => {
+    const db = queueFixture();
+    db.prepare("INSERT INTO templates (id, name) VALUES ('kanji', '漢字'), ('tango', '単語')").run();
+    db.prepare(
+      "INSERT INTO template_fields (template_id, id, name, type, pos, local) VALUES ('tango', 'ref', 'Reference', 'plain', 'b', 0)",
+    ).run();
+    const card = (id: string, name: string, template: string) =>
+      db.prepare("INSERT INTO cards (id, deck_id, name, template_id, archived, pos) VALUES (?, 'kid', ?, ?, 0, ?)").run(id, name, template, id);
+    const track = (cardId: string, kind: string, reps: number) =>
+      db.prepare("INSERT INTO card_tracks (card_id, kind, due_at, reps) VALUES (?, ?, ?, ?)").run(
+        cardId, kind, reps > 0 ? "2026-09-01T00:00:00+09:00" : null, reps,
+      );
+    const ref = (cardId: string, value: string) =>
+      db.prepare("INSERT INTO card_field_values (card_id, field_id, value) VALUES (?, 'ref', ?)").run(cardId, value);
+    // Every kanji of 活殺自在 is learned except 在.
+    for (const [id, ch, reps] of [["k-katsu", "活", 2], ["k-satsu", "殺", 2], ["k-ji", "自", 2], ["k-zai", "在", 0]] as const) {
+      card(id, ch, "kanji");
+      track(id, "forward", reps);
+    }
+    card("w-jizai", "自在", "tango");
+    track("w-jizai", "forward", 0);
+    ref("w-jizai", "[[自|k-ji]]‎[[在|k-zai]]");
+    card("y-kassatsu", "活殺自在", "tango");
+    track("y-kassatsu", "forward", 0);
+    ref("y-kassatsu", "[[活|k-katsu]]‎[[殺|k-satsu]]‎[[自在|w-jizai]]");
+    const ids = () => newTracks(db, { now: NOW }).map((t) => t.cardId);
+
+    // 在 first; neither the word nor the 熟語 yet.
+    let picked = ids();
+    expect(picked).toContain("k-zai");
+    expect(picked).not.toContain("w-jizai");
+    expect(picked).not.toContain("y-kassatsu");
+    expect(picked.filter((id) => id === "k-zai")).toHaveLength(1);
+
+    // 在 reviewed → 自在 comes, the 熟語 still waits for it.
+    db.prepare("UPDATE card_tracks SET reps = 1, due_at = '2026-09-01T00:00:00+09:00' WHERE card_id = 'k-zai'").run();
+    picked = ids();
+    expect(picked).toContain("w-jizai");
+    expect(picked).not.toContain("y-kassatsu");
+
+    // 自在 reviewed → the 熟語 is free.
+    db.prepare("UPDATE card_tracks SET reps = 1, due_at = '2026-09-01T00:00:00+09:00' WHERE card_id = 'w-jizai'").run();
+    expect(ids()).toContain("y-kassatsu");
+
+    // A link loop does not hang or drop both cards.
+    card("a", "あ", "tango"); track("a", "forward", 0); ref("a", "[[い|b]]");
+    card("b", "い", "tango"); track("b", "forward", 0); ref("b", "[[あ|a]]");
+    picked = ids();
+    expect(picked.includes("a") || picked.includes("b")).toBe(true);
+    db.close();
+  });
+
   it("forecasts forward only, and keeps the empty days", () => {
     const db = queueFixture();
     const forecast = reviewForecast(db, { now: NOW, days: 3 });

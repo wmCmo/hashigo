@@ -204,6 +204,43 @@ function kanjiLearnedState(db: SqliteHandle): { learned: Map<string, boolean>; c
   return { learned, cards: new Set(rows.map((row) => row.id)) };
 }
 
+/**
+ * The cards a card's `Reference` links to, by id — `[[自在|Ywy0rwWo]]`. Decision 74.
+ */
+function referenceLinks(db: SqliteHandle): Map<string, string[]> {
+  const rows = db
+    .prepare(
+      `SELECT v.card_id AS card_id, v.value AS value
+         FROM card_field_values v
+         JOIN cards c ON c.id = v.card_id
+         JOIN template_fields f ON f.id = v.field_id AND f.template_id = c.template_id
+        WHERE trim(f.name) = 'Reference' AND v.value LIKE '%[[%'`,
+    )
+    .all() as { card_id: string; value: string }[];
+  const links = new Map<string, string[]>();
+  for (const row of rows) {
+    const ids = [...row.value.matchAll(/\[\[[^|\]]+\|([^\]|]+)\]\]/g)].map((m) => m[1]!.trim());
+    if (ids.length > 0) links.set(row.card_id, ids);
+  }
+  return links;
+}
+
+/** Cards with at least one reviewed track. */
+function learnedCards(db: SqliteHandle): Set<string> {
+  const rows = db.prepare(`SELECT DISTINCT card_id FROM card_tracks WHERE reps > 0`).all() as { card_id: string }[];
+  return new Set(rows.map((row) => row.card_id));
+}
+
+/**
+ * A NEW CARD WAITS FOR WHAT IT IS MADE OF — decision 54, then 74 as a chain.
+ *
+ * 54: an unlearned 漢字 card's track takes the slot of a word that contains it.
+ * 74 (Zach, 2026-11-28: *"like as a chain?"*): it also waits for every unlearned
+ * WORD its `Reference` links to — 活殺自在 links 自在, so 自在 comes first — and
+ * that word in turn waits for its own kanji. So the order is kanji → word → 熟語.
+ * A slot is taken, never added: the gate shows instead of the card, and the card
+ * comes back once its gates have a review. Cycles are cut by a seen-set.
+ */
 function kanjiFirst<T extends { row: RawQueueRow }>(ordered: readonly T[], db: SqliteHandle): T[] {
   const { learned, cards } = kanjiLearnedState(db);
   const substitute = new Map<string, T>();
@@ -213,7 +250,33 @@ function kanjiFirst<T extends { row: RawQueueRow }>(ordered: readonly T[], db: S
     const held = substitute.get(row.card_name);
     if (held === undefined || (held.row.kind !== "forward" && row.kind === "forward")) substitute.set(row.card_name, entry);
   }
-  if (substitute.size === 0) return [...ordered];
+  const links = referenceLinks(db);
+  const learnedWords = learnedCards(db);
+  const wordEntry = new Map<string, T>();
+  for (const entry of ordered) {
+    const { row } = entry;
+    if (cards.has(row.card_id) || learnedWords.has(row.card_id)) continue;
+    const held = wordEntry.get(row.card_id);
+    if (held === undefined || (held.row.kind !== "forward" && row.kind === "forward")) wordEntry.set(row.card_id, entry);
+  }
+  if (substitute.size === 0 && wordEntry.size === 0) return [...ordered];
+
+  const inDeck = (row: RawQueueRow): boolean =>
+    row.deck_path === EXAM_TIER_DECK || row.deck_path.startsWith(`${EXAM_TIER_DECK}/`);
+  const gatesOf = (entry: T, seen: Set<string>): T[] => {
+    const { row } = entry;
+    if (!inDeck(row) || cards.has(row.card_id)) return [];
+    const gates: T[] = [...row.card_name].flatMap((ch) => substitute.get(ch) ?? []);
+    for (const id of links.get(row.card_id) ?? []) {
+      if (id === row.card_id || seen.has(id) || cards.has(id)) continue;
+      const word = wordEntry.get(id);
+      if (word === undefined) continue;
+      const deeper = gatesOf(word, new Set([...seen, id]));
+      gates.push(...(deeper.length > 0 ? deeper : [word]));
+    }
+    return gates;
+  };
+
   const out: T[] = [];
   const emitted = new Set<number>();
   const emit = (entry: T): void => {
@@ -222,10 +285,7 @@ function kanjiFirst<T extends { row: RawQueueRow }>(ordered: readonly T[], db: S
     out.push(entry);
   };
   for (const entry of ordered) {
-    const { row } = entry;
-    const inDeck = row.deck_path === EXAM_TIER_DECK || row.deck_path.startsWith(`${EXAM_TIER_DECK}/`);
-    const isKanjiCard = cards.has(row.card_id);
-    const gates = inDeck && !isKanjiCard ? [...row.card_name].flatMap((ch) => substitute.get(ch) ?? []) : [];
+    const gates = gatesOf(entry, new Set([entry.row.card_id]));
     if (gates.length === 0) {
       emit(entry);
       continue;

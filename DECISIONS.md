@@ -987,6 +987,18 @@ words, the reason, and the measurement that settled it.
       had seen their addresses and skipped them. A failing part no longer stops the rest of
       its card. Without a store (`scripts/fill-generations.ts`) the old address test stays.
 
+74. **A new card waits for what it is made of, as a chain: kanji → word → 熟語.**
+    2026-11-28. Extends 54, which gated a word only on its unlearned 漢字 cards. Zach:
+    *"for the 熟語 would it let me learn the word first, but because some of the kanji in
+    the words has not been learned, it will give me the kanji first? like as a chain?"* —
+    yes to all. A new card in 日本語 also waits for every unlearned WORD card its
+    `Reference` links to (`[[自在|id]]` in 活殺自在), and that word waits for its own kanji;
+    the gate takes the card's slot, as in 54, and a link loop is cut. Goes with the 漢検
+    batch rule of the same day: a 熟語 half that is a word card is linked as the word, and a
+    half jisho marks common gets its own card (潔白, 出世, 大胆, 終始, 一貫, 博学); an
+    uncommon one (活殺) stays as kanji links. Measured on his data that day: the next new
+    tracks open with 始 (for 終始, for 終始一貫), and no 四字熟語 comes before a linked word.
+
 ## Ratified 2026-08-22 — small calls an agent had made without authority
 
 `OVERNIGHT.md` §4 (in `notes/archive/`) listed ten; five were settled by later
