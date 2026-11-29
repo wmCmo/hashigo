@@ -999,6 +999,17 @@ words, the reason, and the measurement that settled it.
     uncommon one (活殺) stays as kanji links. Measured on his data that day: the next new
     tracks open with 始 (for 終始, for 終始一貫), and no 四字熟語 comes before a linked word.
 
+75. **A deck or silent focus serves part of today's plan; it never builds its own.**
+    2026-11-29. Zach: *"i thought the schedule is build, with the chain, and the silent only
+    pull from that lol"* — yes please. Until then a focus applied its filter BEFORE choosing
+    new cards, so it spent the day's new-card limit on cards today's plan had not chosen
+    and skipped the ones the chain (74) picked to unlock words. Measured that day: the whole
+    plan's new cards were 始 常 茶 多 才 四 五 立 夢 新 plus five words; silent served 洞 削 戻
+    銃 筒 伏 猫 掛かる 抹 酢 穫 臭 据 裸 — none of them in the plan. Now `buildSession` builds
+    the whole plan (chain, tiers, the day's limit) and keeps the items the focus covers, so
+    silent serves those ten kanji and the words wait, already unlocked, for normal mode. A
+    focus therefore shows fewer new cards than before, by design.
+
 ## Ratified 2026-08-22 — small calls an agent had made without authority
 
 `OVERNIGHT.md` §4 (in `notes/archive/`) listed ten; five were settled by later

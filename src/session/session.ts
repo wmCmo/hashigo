@@ -306,14 +306,13 @@ export function buildSession(db: SqliteHandle, options: SessionOptions = {}): Re
     options.newLimit ?? Math.max(0, stored.newLimit - newTracksStartedOn(db, localDate(now), kept !== null, since));
   const shared = {
     now,
-    ...(options.deckId === undefined ? {} : { deckId: options.deckId }),
-    ...(options.includeSubdecks === undefined
-      ? {}
-      : { includeSubdecks: options.includeSubdecks }),
     ...(options.kinds === undefined ? {} : { kinds: options.kinds }),
-    ...(options.silent === true ? { silentExcept: audibleTemplateIds(db) } : {}),
   };
 
+  // Today's plan is built once, over everything, with the chain and the day's new-card
+  // limit (decision 75). A deck or silent focus then serves the part of THAT plan it
+  // covers: building its own plan would pick other new cards and skip the ones the
+  // chain chose.
   const due = dueTracks(db, {
     ...shared,
     ...(options.dueLimit === undefined ? {} : { limit: options.dueLimit }),
@@ -322,13 +321,35 @@ export function buildSession(db: SqliteHandle, options: SessionOptions = {}): Re
   const fresh =
     newLimit <= 0 ? [] : newTracks(db, { ...shared, limit: newLimit }).map((t) => toItem(t, "new"));
 
+  const focused = options.deckId !== undefined || options.silent === true;
+  const covered = focused ? focusTrackIds(db, options, shared) : null;
+  const inFocus = (item: SessionItem): boolean => covered === null || covered.has(item.trackId);
+
   const plan = interleaveTracks(
-    due,
-    fresh,
+    due.filter(inFocus),
+    fresh.filter(inFocus),
     options.interleave ?? stored.interleave,
     options.spreadOver ?? EXPECTED_SESSION_CARDS,
   );
   return new ReviewSession(db, plan, localDate(now), kept !== null, since);
+}
+
+/** The tracks a deck or silent focus covers: the same filters the queue applies, unlimited. */
+function focusTrackIds(
+  db: SqliteHandle,
+  options: SessionOptions,
+  shared: { readonly now: string; readonly kinds?: readonly string[] },
+): Set<number> {
+  const focus = {
+    ...shared,
+    ...(options.deckId === undefined ? {} : { deckId: options.deckId }),
+    ...(options.includeSubdecks === undefined ? {} : { includeSubdecks: options.includeSubdecks }),
+    ...(options.silent === true ? { silentExcept: audibleTemplateIds(db) } : {}),
+  };
+  return new Set([
+    ...dueTracks(db, focus).map((t) => t.trackId),
+    ...newTracks(db, focus).map((t) => t.trackId),
+  ]);
 }
 
 export function upcomingCardIds(

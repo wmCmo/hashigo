@@ -66,6 +66,49 @@ describe("a silent session", () => {
   });
 });
 
+describe("a focus serves part of today's plan — decision 75", () => {
+  const NOW = "2026-11-29T12:00:00+09:00";
+
+  function mixed(): Db {
+    const db = openDatabase(MEMORY);
+    db.prepare("INSERT INTO decks (id, name) VALUES ('a', 'a'), ('b', 'b')").run();
+    const template = db.prepare("INSERT INTO templates (id, name, content) VALUES (?, ?, ?)");
+    template.run("loud", "単語", "<< 単語 >>\n---\n<< Speech >>");
+    template.run("quiet", "漢字", "<< Kanji >>\n---\n<draw/>");
+    db.prepare(
+      `INSERT INTO template_fields (template_id, id, name, type, pos, local)
+       VALUES ('loud', 'sp', 'Speech', 'speech', 1, 0)`,
+    ).run();
+    const card = db.prepare("INSERT INTO cards (id, deck_id, template_id, name, content) VALUES (?, ?, ?, ?, '')");
+    const track = db.prepare("INSERT INTO card_tracks (card_id, kind) VALUES (?, 'forward')");
+    for (let i = 0; i < 20; i++) {
+      const id = `c${i}`;
+      card.run(id, i % 3 === 0 ? "b" : "a", i % 2 === 0 ? "loud" : "quiet", id);
+      track.run(id);
+    }
+    return db;
+  }
+
+  it("never picks a new card today's whole plan did not", () => {
+    const db = mixed();
+    try {
+      const ids = (options: Record<string, unknown>) =>
+        buildSession(db as never, { now: NOW, newLimit: 6, ...options })
+          .planned()
+          .map((item) => item.cardId);
+      const whole = ids({});
+      expect(whole).toHaveLength(6);
+      const quiet = (id: string) => Number(id.slice(1)) % 2 === 1;
+      const inB = (id: string) => Number(id.slice(1)) % 3 === 0;
+      expect(ids({ silent: true }).sort()).toEqual(whole.filter(quiet).sort());
+      expect(ids({ deckId: "b" }).sort()).toEqual(whole.filter(inB).sort());
+      expect(ids({ deckId: "b", silent: true }).sort()).toEqual(whole.filter((id) => inB(id) && quiet(id)).sort());
+    } finally {
+      db.close();
+    }
+  });
+});
+
 describe("the new-card limit is per DAY, not per plan", () => {
   const NOW = "2026-10-16T12:00:00+09:00";
 
