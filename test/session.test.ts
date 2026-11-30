@@ -705,9 +705,41 @@ describe("upcomingCardIds — what 'fill generated parts for offline' covers", (
 
   it("takes as many new cards as the days ahead can introduce, and no card twice", () => {
     const { db } = fixture(2, 100);
-    const ids = upcomingCardIds(db, { days: 3, now: new Date("2026-08-04T12:00:00+09:00") });
-    expect(ids.filter((id) => id.startsWith("new"))).toHaveLength(DEFAULT_NEW_LIMIT * 4);
+    const now = new Date("2026-08-04T12:00:00+09:00");
+    const ids = upcomingCardIds(db, { days: 3, now });
+    const fresh = ids.filter((id) => id.startsWith("new"));
+    expect(fresh.length).toBeGreaterThanOrEqual(DEFAULT_NEW_LIMIT * 4);
     expect(ids.filter((id) => id.startsWith("due"))).toHaveLength(2);
     expect(new Set(ids).size).toBe(ids.length);
+    // Every day's own first ten is covered, whatever that day's shuffle puts first.
+    for (let k = 0; k <= 3; k += 1) {
+      const day = new Date(now.getTime() + k * 86_400_000).toISOString();
+      for (const item of buildSession(db, { now: day }).planned()) expect(ids).toContain(item.cardId);
+    }
+  });
+
+  it("covers the words a kanji opens during the window — 大胆不敵, 2026-11-30", () => {
+    const db = openDatabase(MEMORY);
+    try {
+      db.prepare("INSERT INTO decks (id, name) VALUES ('d', '日本語')").run();
+      db.prepare("INSERT INTO templates (id, name) VALUES ('kanji', '漢字'), ('tango', '単語')").run();
+      db.prepare(
+        "INSERT INTO template_fields (template_id, id, name, type, pos, local) VALUES ('tango', 'ref', 'Reference', 'plain', 'b', 0)",
+      ).run();
+      const card = (id: string, name: string, template: string) => {
+        db.prepare("INSERT INTO cards (id, deck_id, name, template_id) VALUES (?, 'd', ?, ?)").run(id, name, template);
+        db.prepare("INSERT INTO card_tracks (card_id, kind) VALUES (?, 'forward')").run(id);
+      };
+      card("k-teki", "敵", "kanji");
+      card("w-daitan", "大胆", "tango");
+      card("y-daitanfuteki", "大胆不敵", "tango");
+      db.prepare("INSERT INTO card_field_values (card_id, field_id, value) VALUES ('y-daitanfuteki', 'ref', ?)").run(
+        "[[大胆|w-daitan]]‎[[敵|k-teki]]",
+      );
+      const ids = upcomingCardIds(db, { days: 3, now: new Date("2026-11-30T07:00:00+09:00") });
+      expect(ids).toEqual(expect.arrayContaining(["k-teki", "w-daitan", "y-daitanfuteki"]));
+    } finally {
+      db.close();
+    }
   });
 });

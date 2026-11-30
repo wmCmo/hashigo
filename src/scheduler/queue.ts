@@ -38,6 +38,8 @@ export interface QueueOptions {
   readonly kinds?: readonly string[];
   readonly limit?: number;
   readonly silentExcept?: readonly string[];
+  /** false: plain tier order, no kanji → word → 熟語 gates (decision 74). For predictions. */
+  readonly chain?: boolean;
 }
 
 const COLUMNS = `
@@ -316,7 +318,7 @@ export function newTracks(db: SqliteHandle, options: QueueOptions = {}): QueuedT
       key: dailyOrderKey(todayNumber, row.track_id),
     }))
     .sort((a, b) => a.tier - b.tier || a.key - b.key || a.row.track_id - b.row.track_id);
-  const ordered = kanjiFirst(shuffled, db);
+  const ordered = options.chain === false ? shuffled : kanjiFirst(shuffled, db);
   const limited =
     options.limit === undefined ? ordered : ordered.slice(0, Math.max(0, options.limit));
   return limited.map(({ row }) => toQueued(row, todayNumber));

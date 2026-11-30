@@ -357,11 +357,20 @@ export function upcomingCardIds(
   options: { readonly days: number; readonly now?: Date },
 ): string[] {
   const at = options.now ?? new Date();
-  const ahead = nowInHostOffset(new Date(at.getTime() + options.days * 86_400_000));
-  const newLimit = readSessionSettings(db).newLimit * (options.days + 1);
-  const tracks = [
-    ...dueTracks(db, { now: ahead }),
-    ...(newLimit <= 0 ? [] : newTracks(db, { now: ahead, limit: newLimit })),
-  ];
+  const dayAt = (k: number): string => nowInHostOffset(new Date(at.getTime() + k * 86_400_000));
+  const perDay = readSessionSettings(db).newLimit;
+  const tracks = [...dueTracks(db, { now: dayAt(options.days) })];
+  // New cards can't be known exactly: each day reshuffles, and learning a kanji opens the
+  // words chained behind it (decision 74) — 敵 at 10:22 opened 大胆, which opened 大胆不敵 by
+  // noon, none of them prepared. So take, for every day in the window, as many cards as
+  // could have come by then, in that day's order, with the chain AND without it (the
+  // word in its own place, for when its kanji gets learned).
+  if (perDay > 0) {
+    for (let k = 0; k <= options.days; k += 1) {
+      const limit = perDay * (k + 1);
+      tracks.push(...newTracks(db, { now: dayAt(k), limit }));
+      tracks.push(...newTracks(db, { now: dayAt(k), limit, chain: false }));
+    }
+  }
   return [...new Set(tracks.map((track) => track.cardId))];
 }

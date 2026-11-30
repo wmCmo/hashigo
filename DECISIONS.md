@@ -986,6 +986,13 @@ words, the reason, and the measurement that settled it.
       in the Worker's cache from Nov 12, yet the phone showed "try again" offline: the fill
       had seen their addresses and skipped them. A failing part no longer stops the rest of
       its card. Without a store (`scripts/fill-generations.ts`) the old address test stays.
+    * 2026-11-30: the new cards are predicted per DAY, with and without the chain (74).
+      On a flight Zach met 大胆不敵 unfilled, after pressing the button: 敵 (learned 10:22)
+      opened 大胆 (10:25), which opened 大胆不敵 (12:21), and the prediction had only 敵,
+      because it ran the chain once from the morning's state, and with the shuffle of the
+      LAST day of the window. Now each day of the window takes `new.limit × (k+1)` cards in
+      that day's order, chained and unchained (the word in its own place, for when its kanji
+      is learned). Measured: 211 → 263 cards, ~98 → ~136 missing parts.
 
 74. **A new card waits for what it is made of, as a chain: kanji → word → 熟語.**
     2026-11-28. Extends 54, which gated a word only on its unlearned 漢字 cards. Zach:
