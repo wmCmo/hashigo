@@ -125,6 +125,30 @@ export async function openDashboard(): Promise<void> {
 
   body.appendChild(glanceLegend(LOW_RECALL_LEGEND));
 
+  // Bars scale to the limit, so a full day reaches the top and a short one shows it.
+  const startedTotal = g.recent.reduce((sum, day) => sum + day.firsts, 0);
+  body.appendChild(glanceHead(`new tracks, last 14 days · ${g.newLimit} a day`));
+  body.appendChild(
+    glanceBars(
+      g.recent.map((day) => ({
+        label: day.date.slice(5),
+        value: day.firsts,
+        good: null,
+        detail:
+          day.firsts === 0
+            ? `${day.date} · no new tracks`
+            : `${day.date} · ${day.firsts} of ${g.newLimit} new${day.firsts >= g.newLimit ? " · full" : ""}`,
+      })),
+      g.newLimit,
+    ),
+  );
+  body.appendChild(
+    glanceLegendPlain(
+      `${startedTotal.toLocaleString()} of ${(g.newLimit * g.recent.length).toLocaleString()} in 14 days · ` +
+        `${g.recent.filter((day) => day.firsts >= g.newLimit).length} full days`,
+    ),
+  );
+
   body.appendChild(glanceHead("scheduled, next 14 days"));
   body.appendChild(
     glanceBars(
@@ -188,6 +212,7 @@ function glanceSkeleton(): HTMLElement {
   const charts: readonly (readonly [string, readonly number[]])[] = [
     ["tracks learned, last 12 months", [8, 10, 12, 30, 72, 70, 74, 48, 76, 40, 30, 62]],
     ["the last 14 days you studied", [50, 42, 44, 6, 96, 90, 90, 90, 86, 90, 90, 92, 90, 6]],
+    ["new tracks, last 14 days · 00 a day", [100, 100, 100, 0, 100, 90, 100, 40, 100, 100, 0, 100, 100, 70]],
     ["scheduled, next 14 days", [96, 84, 46, 60, 46, 76, 40, 66, 70, 90, 40, 64, 46, 54]],
   ];
   for (const [heading, heights] of charts) {
@@ -200,6 +225,7 @@ function glanceSkeleton(): HTMLElement {
     if (heading === "the last 14 days you studied") {
       wrap.appendChild(glanceLegend(LOW_RECALL_LEGEND));
     }
+    if (heading.startsWith("new tracks")) wrap.appendChild(glanceLegendPlain("000 of 000 in 14 days · 00 full days"));
   }
   const status = document.createElement("span");
   status.className = "visually-hidden";
@@ -293,7 +319,14 @@ interface GlanceColumn {
   readonly detail: string;
 }
 
-function glanceBars(days: readonly GlanceColumn[]): HTMLElement {
+function glanceLegendPlain(text: string): HTMLElement {
+  const legend = document.createElement("p");
+  legend.className = "glance-legend";
+  legend.textContent = text;
+  return legend;
+}
+
+function glanceBars(days: readonly GlanceColumn[], ceiling = 0): HTMLElement {
   const chart = document.createElement("div");
   chart.className = "glance-chart";
   const readout = document.createElement("output");
@@ -303,7 +336,7 @@ function glanceBars(days: readonly GlanceColumn[]): HTMLElement {
   bars.className = "glance-bars";
   chart.append(readout, bars);
 
-  const peak = Math.max(1, ...days.map((day) => day.value));
+  const peak = Math.max(1, ceiling, ...days.map((day) => day.value));
   const columns: HTMLButtonElement[] = [];
   const pick = (at: number): void => {
     columns.forEach((column, index) => {

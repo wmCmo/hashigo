@@ -108,6 +108,37 @@ describe("a day's % remembered leaves out a new card's first press", () => {
   });
 });
 
+describe("new tracks per day, against the daily limit — 2026-11-30", () => {
+  it("carries the limit, and a day with no study is a zero, not a gap", () => {
+    const db = openDatabase(":memory:");
+    try {
+      db.prepare("INSERT INTO settings (key, value) VALUES ('new.limit', '15')").run();
+      db.prepare("INSERT INTO decks (id, name) VALUES ('d', 'D')").run();
+      const review = db.prepare(
+        `INSERT INTO reviews (track_id, reviewed_at, tz_offset_minutes, time_unknown,
+                              remembered, elapsed_days, scheduled_days,
+                              next_scheduled_days, due_at, source)
+         VALUES (?, ?, 540, 0, 1, 1, 1, 2, '2026-12-02T00:00:00+09:00', 'local')`,
+      );
+      for (let i = 0; i < 3; i += 1) {
+        db.prepare("INSERT INTO cards (id, deck_id) VALUES (?, 'd')").run(`c${i}`);
+        const track = (db.prepare("INSERT INTO card_tracks (card_id, kind) VALUES (?, 'forward') RETURNING id").get(`c${i}`) as { id: number }).id;
+        review.run(track, `2026-11-28T09:0${i}:00+09:00`);
+        if (i === 0) review.run(track, "2026-11-30T09:00:00+09:00");
+      }
+      const g = collectGlance(db as never, { today: "2026-11-30" });
+      expect(g.newLimit).toBe(15);
+      expect(g.recent).toHaveLength(14);
+      const on = (date: string) => g.recent.find((d) => d.date === date)!;
+      expect(on("2026-11-28").firsts).toBe(3);
+      expect(on("2026-11-29")).toMatchObject({ reviews: 0, firsts: 0 });
+      expect(on("2026-11-30")).toMatchObject({ reviews: 1, firsts: 0 });
+    } finally {
+      db.close();
+    }
+  });
+});
+
 describe("the glance", () => {
   it("agrees with the database it was derived from", () => {
     const db = corpus();

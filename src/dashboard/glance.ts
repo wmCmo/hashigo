@@ -1,5 +1,6 @@
 import { queueCounts, reviewForecast } from "../scheduler/queue.js";
 import { liveTrack } from "../scheduler/predicates.js";
+import { readSessionSettings } from "../session/settings.js";
 
 import type { SqliteHandle } from "../db/browser.js";
 
@@ -39,6 +40,8 @@ export interface Glance {
     readonly fresh: number;
   };
   readonly streakDays: number;
+  /** The daily new-card limit (`new.limit`), what a full day of `recent[].firsts` reaches. */
+  readonly newLimit: number;
   readonly last30: {
     readonly reviews: number;
     readonly retention: number | null;
@@ -309,6 +312,7 @@ export function collectGlance(db: SqliteHandle, options: GlanceOptions = {}): Gl
       learned: Number(collection.learned),
     },
     recent,
+    newLimit: readSessionSettings(db).newLimit,
     forecast,
     learnedByMonth,
     decks,
