@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -228,6 +229,21 @@ try {
       });
       console.log(`sent ${made.length} new card(s) from ${SLOT}: ${response.status} ${await response.text()}`);
       if (!response.ok) process.exitCode = 1;
+      // OJAD right away, not whenever the laptop next opens the app: a batch card has no
+      // sentence and no device runs the helper on it (2026-11-30, 晴耕雨読 on a flight).
+      if (response.ok && made.length > 0) {
+        console.log("filling OJAD for the new cards (example sentences made through the Worker)…");
+        const ojad = spawnSync(
+          process.execPath,
+          ["node_modules/vite-node/vite-node.mjs", "scripts/ojad-fill.ts", "--", "--generate", "--apply",
+            "--cards", made.map((card) => card.cardId).join(",")],
+          { stdio: "inherit" },
+        );
+        if (ojad.status !== 0) {
+          console.error("  ! OJAD fill failed — the cards are sent; run scripts/ojad-fill.ts -- --generate --apply");
+          process.exitCode = 1;
+        }
+      }
     }
   }
 } finally {

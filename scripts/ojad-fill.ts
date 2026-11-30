@@ -16,10 +16,15 @@ import {
   storeTextResolver,
   stripThinking,
 } from "../src/generate/index.js";
-import { mergeSync, type SyncPayload } from "../src/sync/index.js";
+import { deltaPayload, mergeSync, type CardFlags, type SyncDelta, type SyncPayload } from "../src/sync/index.js";
 
 const SLOT = "dev-ojad-fill";
 const apply = process.argv.includes("--apply");
+// --generate: make a missing example sentence through the Worker (the same request, and so the
+// same cached sentence, the app would get when the card is first shown). --cards a,b: only these.
+const generate = process.argv.includes("--generate");
+const cardsArg = process.argv.indexOf("--cards");
+const only = cardsArg === -1 ? null : new Set((process.argv[cardsArg + 1] ?? "").split(",").filter((id) => id !== ""));
 
 if (existsSync(".env")) process.loadEnvFile(".env");
 const base = (process.env["VITE_MAILBOX_URL"] ?? "").replace(/\/+$/, "");
@@ -41,16 +46,31 @@ async function payloadOf(id: string): Promise<SyncPayload | null> {
 const listing = (await (await fetch(`${base}/sync/`, { headers })).json()) as {
   peers: { deviceId: string }[];
 };
+// Every slot, bases and deltas, cards-add's included: a card a batch made a minute ago is in
+// no device's payload yet (2026-11-30: 晴耕雨読 waited two days for its OJAD).
 let freshest: SyncPayload | null = null;
+const merged: SyncPayload[] = [];
 for (const { deviceId } of listing.peers) {
   if (deviceId === SLOT) continue;
   const payload = await payloadOf(deviceId);
-  if (payload !== null && (freshest === null || payload.archive.createdAt > freshest.archive.createdAt)) {
+  if (payload === null) continue;
+  merged.push(payload);
+  if (/^dev-[0-9a-f]{12}$/.test(deviceId) &&
+      (freshest === null || payload.archive.createdAt > freshest.archive.createdAt)) {
     freshest = payload;
+  }
+  const deltas = await fetch(`${base}/sync/${encodeURIComponent(deviceId)}/delta`, { headers });
+  if (deltas.ok) {
+    let bytes = Buffer.from(await deltas.arrayBuffer());
+    if (bytes[0] === 0x1f && bytes[1] === 0x8b) bytes = gunzipSync(bytes);
+    const text = bytes.toString("utf8").trim();
+    if (text.startsWith("[")) {
+      for (const delta of JSON.parse(text) as SyncDelta[]) merged.push(deltaPayload(delta, new Date().toISOString()));
+    }
   }
 }
 if (freshest === null) throw new Error("no device payload in the mailbox");
-console.log(`freshest payload: ${freshest.archive.createdAt}`);
+console.log(`freshest device payload: ${freshest.archive.createdAt} · ${merged.length} payloads merged`);
 
 const scratchDir = mkdtempSync(join(tmpdir(), "ojad-fill-"));
 const scratch = join(scratchDir, "hashigo.db");
@@ -58,9 +78,11 @@ copyFileSync("build/hashigo.db", scratch);
 const db = openDatabase(scratch, { applySchema: false });
 
 try {
-  mergeSync(db, freshest);
+  for (const payload of merged) mergeSync(db, payload);
 
-  const localIds = new Set((freshest.archive.localCards ?? []).map((c) => c.id));
+  const localIds = (db.prepare("SELECT id FROM cards WHERE local = 1 AND archived = 0").all() as { id: string }[])
+    .map((row) => row.id)
+    .filter((id) => only === null || only.has(id));
   const targets: { cardId: string; fieldId: string }[] = [];
   let missingSentence = 0;
   for (const cardId of localIds) {
@@ -91,12 +113,24 @@ try {
       );
       const response = await fetch(`${base}/generated/${encodeURIComponent(key)}`, { headers });
       const record = response.ok ? ((await response.json()) as { output?: string }) : null;
-      if (record?.output === undefined || record.output === "") {
+      let sentence = record?.output ?? "";
+      if (sentence === "" && generate) {
+        const made = await fetch(`${base}/generate/`, {
+          method: "POST",
+          headers: { ...headers, "Content-Type": "application/json" },
+          body: JSON.stringify({ kind: request.kind, text: request.text, lang: request.lang, voice: request.voice, options: request.options }),
+        });
+        const body = (await made.json().catch(() => ({}))) as { text?: string; error?: string };
+        sentence = made.ok ? (body.text ?? "") : "";
+        if (sentence === "") console.log(`  ${card.name}: the Worker made no sentence (${made.status} ${body.error ?? ""})`);
+        else console.log(`  ${card.name}: sentence made — ${sentence}`);
+      }
+      if (sentence === "") {
         missingSentence += 1;
         console.log(`  ${card.name}: no example sentence generated yet — skipped`);
         continue;
       }
-      storeDescriptorText(db, request, stripThinking(record.output));
+      storeDescriptorText(db, request, stripThinking(sentence));
     }
     targets.push({ cardId, fieldId: marks.id });
   }
@@ -125,11 +159,18 @@ try {
 
   const now = new Date().toISOString();
   const previous = await payloadOf(SLOT);
-  const flags = new Map(freshest.cardFlags.map((f) => [f.cardId, f]));
+  const flags = new Map<string, CardFlags>();
+  for (const payload of merged) {
+    for (const f of payload.cardFlags) {
+      const held = flags.get(f.cardId);
+      if (held === undefined || f.updatedAt > held.updatedAt) flags.set(f.cardId, f);
+    }
+  }
   const values = new Map<string, { cardId: string; fieldId: string; value: string }>();
   const clocks = new Map<string, string>();
   const onDevices = new Map(
-    freshest.archive.fieldValues.map((v) => [`${v.cardId}|${v.fieldId}`, v.value] as const),
+    (db.prepare("SELECT card_id || '|' || field_id AS k, value FROM card_field_values").all() as { k: string; value: string }[])
+      .map((row) => [row.k, row.value] as const),
   );
   for (const v of previous?.archive.fieldValues ?? []) {
     const held = onDevices.get(`${v.cardId}|${v.fieldId}`);
@@ -185,7 +226,7 @@ try {
   copyFileSync("build/hashigo.db", checkFile);
   const check = openDatabase(checkFile, { applySchema: false });
   try {
-    mergeSync(check, freshest);
+    for (const merging of merged) mergeSync(check, merging);
     const snapshot = (): Map<string, string> =>
       new Map(
         (
