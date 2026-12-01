@@ -239,7 +239,7 @@ async function requestClip(
       button.textContent = was;
       return;
     }
-    await ask<"storeClip">({
+    const saved = await ask<"storeClip">({
       kind: "storeClip",
       slot: {
         text: request.text,
@@ -248,7 +248,15 @@ async function requestClip(
         options: request.options,
       },
       audio: body.audio,
-    }).catch(() => undefined);
+    }).catch((cause: unknown) => ({ hash: null, failure: (cause as Error).message }));
+    // The Worker had the clip, but this device could not keep it (2026-12-02: 終始 said
+    // "already on Cloudflare" again and again while nothing was saved).
+    if (saved.hash === null) {
+      say(`the clip arrived but this device could not save it: ${saved.failure ?? "no reason given"}`, true);
+      button.disabled = false;
+      button.textContent = was;
+      return;
+    }
     button.remove();
     clipButton.disabled = false;
     if (body.mismatch !== undefined) say(body.mismatch, true);
@@ -387,6 +395,10 @@ async function redoClip(
     ...(info.hash === null ? {} : { retire: info.hash }),
   });
   closeIfTop(button.closest(".layer") as HTMLElement);
+  if (stored.hash === null) {
+    say(`the new clip arrived but this device could not save it: ${stored.failure ?? "no reason given"}`, true);
+    return;
+  }
   if (stored.same === true) {
     say("Google gave back the same clip, so it was kept. The misreading needs a different voice or wording.", true);
     return;
@@ -433,11 +445,15 @@ async function makeCardGaps(cardId: string): Promise<{ made: number; failure: st
         if ("text" in result) {
           await ask<"storeGeneration">({ kind: "storeGeneration", cardId, slot: gap, text: result.text });
         } else {
-          await ask<"storeClip">({
+          const saved = await ask<"storeClip">({
             kind: "storeClip",
             slot: { text: gap.text, lang: gap.lang, voice: result.voice, options: gap.options },
             audio: result.audio,
           });
+          if (saved.hash === null) {
+            failure ??= `this device could not save a clip: ${saved.failure ?? "no reason given"}`;
+            continue;
+          }
         }
         progress += 1;
         made += 1;

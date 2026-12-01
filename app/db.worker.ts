@@ -1577,6 +1577,7 @@ function storeGeneration(request: StoreGenerationRequest): void {
 function storeClip(request: StoreClipRequest): void {
   const db = requireCards();
   let hash: string | null = null;
+  let failure: string | undefined;
   try {
     if (store === null) throw new Error("no payload store — send `open` first");
     const binary = atob(request.audio);
@@ -1585,11 +1586,12 @@ function storeClip(request: StoreClipRequest): void {
     if (request.retire !== undefined) retireBlob(db, request.retire);
     hash = storeGeneratedSpeech(db, store, request.slot, bytes);
   } catch (cause) {
-    log(`could not cache the clip: ${(cause as Error).message}`, "bad");
+    failure = (cause as Error).message;
+    log(`could not cache the clip: ${failure}`, "bad");
   }
   const same = request.retire !== undefined && hash === request.retire;
   if (same && hash !== null) unretireBlob(db, hash);
-  post({ kind: "storeClip", id: request.id, hash, ...(same ? { same: true } : {}) });
+  post({ kind: "storeClip", id: request.id, hash, ...(same ? { same: true } : {}), ...(failure === undefined ? {} : { failure }) });
 }
 
 function redoInfo(request: RedoInfoRequest): void {

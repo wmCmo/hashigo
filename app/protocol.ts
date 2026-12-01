@@ -662,6 +662,8 @@ export interface StoreClipMessage {
   readonly id: number;
   readonly hash: string | null;
   readonly same?: boolean;
+  /** Why the clip was not saved on this device, when hash is null. */
+  readonly failure?: string;
 }
 
 export interface StoreGenerationMessage {
