@@ -29,6 +29,8 @@ interface Want {
   from?: string;
 }
 const wants: Want[] = [];
+// --archive <cardId>: archive the card (a card flag, last writer wins by clock). Undo in the app.
+const archives: string[] = [];
 for (let i = 0; i < args.length; i += 1) {
   const flag = args[i];
   const next = args[i + 1] ?? "";
@@ -36,8 +38,9 @@ for (let i = 0; i < args.length; i += 1) {
   else if (flag === "--field") wants.at(-1)!.fieldId = next;
   else if (flag === "--value") wants.at(-1)!.value = next;
   else if (flag === "--from") wants.at(-1)!.from = next;
+  else if (flag === "--archive") archives.push(next);
 }
-if (wants.length === 0 || wants.some((w) => w.fieldId === "" || (w.value === undefined) === (w.from === undefined))) {
+if ((wants.length === 0 && archives.length === 0) || wants.some((w) => w.fieldId === "" || (w.value === undefined) === (w.from === undefined))) {
   console.error("each --card needs a --field and exactly one of --value / --from");
   process.exit(2);
 }
@@ -65,6 +68,10 @@ const clocks = new Map<string, string>();
 const previous = await payloadOf(SLOT);
 for (const v of previous?.archive.fieldValues ?? []) values.set(`${v.cardId}|${v.fieldId}`, v);
 for (const f of previous?.cardFlags ?? []) clocks.set(f.cardId, f.updatedAt);
+// Carry this slot's own earlier flags as sent, so a later run can't send a device's
+// older "not archived" under the archive's clock before every device has pulled it.
+const sentFlags = new Map((previous?.cardFlags ?? []).map((f) => [f.cardId, f]));
+for (const cardId of archives) clocks.set(cardId, now);
 
 const sources = new Map<string, SyncPayload>();
 for (const want of wants) {
@@ -109,7 +116,12 @@ const payload: SyncPayload = {
   },
   cardFlags: [...clocks.entries()]
     .filter(([cardId]) => flags.has(cardId))
-    .map(([cardId, updatedAt]) => ({ ...flags.get(cardId)!, updatedAt })),
+    .map(([cardId, updatedAt]) => {
+      const device = flags.get(cardId)!;
+      const sent = sentFlags.get(cardId);
+      const basis = sent !== undefined && sent.updatedAt >= device.updatedAt ? sent : device;
+      return { ...basis, updatedAt, ...(archives.includes(cardId) ? { archived: true } : {}) };
+    }),
   deckFlags: [],
   retiredClips: [],
 };
@@ -121,7 +133,7 @@ const db = openDatabase(file, { applySchema: false });
 try {
   mergeSync(db, freshest);
   if (made !== null) mergeSync(db, made);
-  const cards = [...new Set(fieldValues.map((v) => v.cardId))];
+  const cards = [...new Set([...fieldValues.map((v) => v.cardId), ...archives])];
   const snapshot = (): Map<string, string> =>
     new Map(
       (
@@ -143,8 +155,15 @@ try {
     const k = `${want.cardId}|${want.fieldId}`;
     console.log(`  ${k}: ${JSON.stringify(before.get(k) ?? null)} -> ${JSON.stringify(after.get(k) ?? null)}`);
   }
+  const unarchived = archives.filter(
+    (cardId) => (db.prepare("SELECT archived FROM cards WHERE id = ?").get(cardId) as { archived: number } | undefined)?.archived !== 1,
+  );
+  for (const cardId of archives) console.log(`  ${cardId}: archive ${unarchived.includes(cardId) ? "did NOT land" : "lands"}`);
+  for (const cardId of archives) if (!flags.has(cardId)) console.log(`  ${cardId}: no such card on any device`);
   console.log(`self-check: ${landed}/${fieldValues.length} landed · ${touched.length} other value(s) changed`);
-  if (landed !== fieldValues.length || touched.length > 0) throw new Error("self-check failed — nothing sent");
+  if (landed !== fieldValues.length || touched.length > 0 || unarchived.length > 0) {
+    throw new Error("self-check failed — nothing sent");
+  }
 } finally {
   db.close();
   rmSync(dir, { recursive: true, force: true });
