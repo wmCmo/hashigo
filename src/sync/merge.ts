@@ -6,6 +6,7 @@ import {
 } from "../backup/index.js";
 import type { SqliteHandle } from "../db/browser.js";
 import { retiredHashes, writeRetired } from "../blobs/retire.js";
+import { applyMoves, MOVED_KEY, parseMoves, readMoves, uniteMoves } from "./moves.js";
 
 export const SYNC_VERSION = 3;
 
@@ -52,6 +53,8 @@ export interface MergeReport {
   readonly deckFlagsTaken: number;
   readonly clipsRetired: number;
   readonly cardTemplatesTaken: number;
+  /** Cards put in another deck by `cards.moved` (decision 76). */
+  readonly cardsMoved: number;
 }
 
 const SELECT_CARD_FLAGS = `
@@ -270,7 +273,10 @@ export function mergeSync(db: SqliteHandle, remote: SyncPayload): MergeReport {
     keptValues.push({ cardId: incoming.cardId, fieldId: incoming.fieldId, value: held.value });
   }
 
+  const movesBefore = readMoves(db);
   const applied = applyLocalArchive(db, remote.archive);
+  const movesIn = parseMoves(remote.archive.settings.find((setting) => setting.key === MOVED_KEY)?.value);
+  const cardsMoved = applyMoves(db, uniteMoves(movesBefore, movesIn));
 
   const restoreValue = db.prepare(RESTORE_VALUE);
   for (const kept of keptValues) restoreValue.run(kept.value, kept.cardId, kept.fieldId);
@@ -442,5 +448,6 @@ export function mergeSync(db: SqliteHandle, remote: SyncPayload): MergeReport {
     fieldsTaken,
     fieldsKept,
     cardTemplatesTaken,
+    cardsMoved,
   };
 }

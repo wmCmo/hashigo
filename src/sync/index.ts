@@ -22,3 +22,4 @@ export {
   type SentIndex,
   type SyncEdits,
 } from "./sent.js";
+export { MOVED_KEY, parseMoves, readMoves, uniteMoves, type CardMove, type CardMoves } from "./moves.js";

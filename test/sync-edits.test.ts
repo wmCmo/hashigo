@@ -359,3 +359,44 @@ describe("an imported card's template travels (decision 66)", () => {
     expect(payload.cardFlags.find((f) => f.cardId === "imp0091")).toMatchObject({ templateId: "tango" });
   });
 });
+
+describe("card deck moves travel in `cards.moved` — decision 76", () => {
+  const slot = (moves: Record<string, { deck: string; at: string }>, from: Db): SyncPayload => {
+    const base = exportSync(from, NOW);
+    return { ...base, archive: { ...base.archive, settings: [{ key: "cards.moved", value: JSON.stringify(moves) }], counts: { ...base.archive.counts, settings: 1 } } };
+  };
+  const deckOf = (db: Db, id: string) => (db.prepare("SELECT deck_id FROM cards WHERE id = ?").get(id) as { deck_id: string }).deck_id;
+
+  it("moves an existing card, and an older copy of the map can't move it back", () => {
+    const laptop = device();
+    const phone = device();
+    const report = mergeSync(phone, slot({ imp0001: { deck: "n", at: NOW } }, laptop));
+    expect(report.cardsMoved).toBe(1);
+    expect(deckOf(phone, "imp0001")).toBe("n");
+    // A device that has not seen the move sends its settings (an empty map) afterwards.
+    mergeSync(phone, slot({}, laptop));
+    expect(deckOf(phone, "imp0001")).toBe("n");
+    // An older entry for the same card loses; a later one wins.
+    mergeSync(phone, slot({ imp0001: { deck: "d", at: "2026-11-01T00:00:00.000Z" } }, laptop));
+    expect(deckOf(phone, "imp0001")).toBe("n");
+    mergeSync(phone, slot({ imp0001: { deck: "d", at: LATER } }, laptop));
+    expect(deckOf(phone, "imp0001")).toBe("d");
+  });
+
+  it("is passed on: the device that took the move sends it to the next one", () => {
+    const laptop = device();
+    const phone = device();
+    const tablet = device();
+    mergeSync(phone, slot({ imp0002: { deck: "n", at: NOW } }, laptop));
+    mergeSync(tablet, exportSync(phone, LATER));
+    expect(deckOf(tablet, "imp0002")).toBe("n");
+    expect(deckOf(tablet, "imp0003")).toBe("d");
+  });
+
+  it("skips a deck this device does not have", () => {
+    const laptop = device();
+    const phone = device();
+    expect(mergeSync(phone, slot({ imp0004: { deck: "nowhere", at: NOW } }, laptop)).cardsMoved).toBe(0);
+    expect(deckOf(phone, "imp0004")).toBe("d");
+  });
+});

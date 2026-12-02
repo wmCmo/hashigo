@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
 
 import { openDatabase } from "../src/db/index.js";
-import { mergeSync, type SyncPayload } from "../src/sync/index.js";
+import { MOVED_KEY, mergeSync, parseMoves, uniteMoves, type CardMoves, type SyncPayload } from "../src/sync/index.js";
 
 const SLOT = "dev-manual-fix";
 const args = process.argv.slice(2);
@@ -31,6 +31,8 @@ interface Want {
 const wants: Want[] = [];
 // --archive <cardId>: archive the card (a card flag, last writer wins by clock). Undo in the app.
 const archives: string[] = [];
+// --move <cardId> <deck path or id>: put the card in another deck (decision 76, `cards.moved`).
+const moves: { cardId: string; deck: string }[] = [];
 for (let i = 0; i < args.length; i += 1) {
   const flag = args[i];
   const next = args[i + 1] ?? "";
@@ -39,8 +41,9 @@ for (let i = 0; i < args.length; i += 1) {
   else if (flag === "--value") wants.at(-1)!.value = next;
   else if (flag === "--from") wants.at(-1)!.from = next;
   else if (flag === "--archive") archives.push(next);
+  else if (flag === "--move") moves.push({ cardId: next, deck: args[i + 2] ?? "" });
 }
-if ((wants.length === 0 && archives.length === 0) || wants.some((w) => w.fieldId === "" || (w.value === undefined) === (w.from === undefined))) {
+if ((wants.length === 0 && archives.length === 0 && moves.length === 0) || wants.some((w) => w.fieldId === "" || (w.value === undefined) === (w.from === undefined))) {
   console.error("each --card needs a --field and exactly one of --value / --from");
   process.exit(2);
 }
@@ -88,6 +91,20 @@ for (const want of wants) {
 }
 
 const flags = new Map([...(made?.cardFlags ?? []), ...freshest.cardFlags].map((f) => [f.cardId, f]));
+
+// Decks are seeded from the Mochi import, so the seed resolves a path to its id.
+const seed = openDatabase("build/hashigo.db", { applySchema: false });
+const deckIdOf = (pathOrId: string): string => {
+  const row = seed.prepare("SELECT deck_id FROM deck_paths WHERE path = ? OR deck_id = ?").get(pathOrId, pathOrId) as
+    | { deck_id: string }
+    | undefined;
+  if (row === undefined) throw new Error(`no deck ${pathOrId}`);
+  return row.deck_id;
+};
+let moved: CardMoves = parseMoves(previous?.archive.settings.find((x) => x.key === MOVED_KEY)?.value);
+for (const m of moves) moved = uniteMoves(moved, { [m.cardId]: { deck: deckIdOf(m.deck), at: now } });
+seed.close();
+const settings = Object.keys(moved).length === 0 ? [] : [{ key: MOVED_KEY, value: JSON.stringify(moved) }];
 const fieldValues = [...values.values()];
 const payload: SyncPayload = {
   syncVersion: freshest.syncVersion,
@@ -101,7 +118,7 @@ const payload: SyncPayload = {
     localCards: [],
     templates: [],
     fieldValues,
-    settings: [],
+    settings,
     cardState: [],
     counts: {
       reviews: 0,
@@ -110,7 +127,7 @@ const payload: SyncPayload = {
       localCards: 0,
       templates: 0,
       fieldValues: fieldValues.length,
-      settings: 0,
+      settings: settings.length,
       cardState: 0,
     },
   },
@@ -133,7 +150,7 @@ const db = openDatabase(file, { applySchema: false });
 try {
   mergeSync(db, freshest);
   if (made !== null) mergeSync(db, made);
-  const cards = [...new Set([...fieldValues.map((v) => v.cardId), ...archives])];
+  const cards = [...new Set([...fieldValues.map((v) => v.cardId), ...archives, ...moves.map((m) => m.cardId)])];
   const snapshot = (): Map<string, string> =>
     new Map(
       (
@@ -160,8 +177,15 @@ try {
   );
   for (const cardId of archives) console.log(`  ${cardId}: archive ${unarchived.includes(cardId) ? "did NOT land" : "lands"}`);
   for (const cardId of archives) if (!flags.has(cardId)) console.log(`  ${cardId}: no such card on any device`);
+  const misplaced = moves.filter(
+    (m) => (db.prepare("SELECT deck_id FROM cards WHERE id = ?").get(m.cardId) as { deck_id: string } | undefined)?.deck_id !== moved[m.cardId]?.deck,
+  );
+  for (const m of moves) {
+    const name = (db.prepare("SELECT name FROM cards WHERE id = ?").get(m.cardId) as { name: string } | undefined)?.name ?? "?";
+    console.log(`  ${m.cardId} ${name}: move to ${m.deck} ${misplaced.includes(m) ? "did NOT land" : "lands"}`);
+  }
   console.log(`self-check: ${landed}/${fieldValues.length} landed · ${touched.length} other value(s) changed`);
-  if (landed !== fieldValues.length || touched.length > 0 || unarchived.length > 0) {
+  if (landed !== fieldValues.length || touched.length > 0 || unarchived.length > 0 || misplaced.length > 0) {
     throw new Error("self-check failed — nothing sent");
   }
 } finally {

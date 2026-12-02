@@ -1017,6 +1017,17 @@ words, the reason, and the measurement that settled it.
     silent serves those ten kanji and the words wait, already unlocked, for normal mode. A
     focus therefore shows fewer new cards than before, by design.
 
+76. **四字熟語 live in 日本語/言葉, and a card can now change deck through sync.**
+    2026-12-02. Zach: *"i just realized that all 四字熟語 should be in 言葉 deck"*. They keep
+    the 単語 template (Reading, the drawing canvas and `Reference` for the chain, 74), as
+    頭脳明晰 already did there; plain compounds (懐中電灯, 自己紹介, 国際電話, 都道府県, 行楽日和,
+    社交辞令) stay in 単語. Until then a card's deck was fixed at birth: a merge inserts
+    unknown cards and leaves known ones alone, and the app had no move. Moves travel in one
+    synced setting, `cards.moved` (`{cardId: {deck, at}}`, `src/sync/moves.ts`), united entry
+    by entry by `at` on every merge because settings merge last-merged-wins, then applied.
+    Not a field on each card's sync record: that would change every card's sent-hash and
+    make each device resend its whole collection once. `scripts/sync-set.ts --move`.
+
 ## Ratified 2026-08-22 — small calls an agent had made without authority
 
 `OVERNIGHT.md` §4 (in `notes/archive/`) listed ten; five were settled by later
