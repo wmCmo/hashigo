@@ -387,7 +387,7 @@ function syncMailbox(): Plugin {
 
 const CLOUD = process.argv.includes("--mode") && process.argv[process.argv.indexOf("--mode") + 1] === "cloud";
 
-function buildInfo(): { version: string; build: string } {
+function buildInfo(): { version: string; build: string; lastFix: string | null } {
   const pkg = JSON.parse(readFileSync(resolve(root, "package.json"), "utf8")) as { version: string };
   const git = (...args: string[]): string =>
     execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
@@ -398,7 +398,16 @@ function buildInfo(): { version: string; build: string } {
   } catch {
     build = "";
   }
-  return { version: pkg.version, build };
+  // Gate 1 (RELEASE.md): the last commit that fixes the app, its local date. app/gate-week.ts.
+  let lastFix: string | null = null;
+  try {
+    const log = git("log", "-n", "400", "--format=%cI%x09%s", "--", "app", "src", "cloud");
+    const line = log.split("\n").find((l) => /^fix(\(|:|!)/.test(l.split("\t")[1] ?? ""));
+    lastFix = line === undefined ? null : line.slice(0, 10);
+  } catch {
+    lastFix = null;
+  }
+  return { version: pkg.version, build, lastFix };
 }
 const BUILD_INFO = buildInfo();
 
@@ -419,6 +428,7 @@ export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(BUILD_INFO.version),
     __APP_BUILD__: JSON.stringify(BUILD_INFO.build),
+    __APP_LAST_FIX__: JSON.stringify(BUILD_INFO.lastFix),
   },
   optimizeDeps: {
     exclude: ["@sqlite.org/sqlite-wasm"],

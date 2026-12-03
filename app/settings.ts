@@ -7,7 +7,8 @@ import { THEMES, readTheme, themeLabel } from "./theme.js";
 import { openConfirm, say } from "./ui.js";
 import { setTextWithCode } from "./dom.js";
 import { setIcon } from "./icons.js";
-import { versionLabel } from "./version.js";
+import { APP_LAST_FIX, versionLabel } from "./version.js";
+import { gateWeekLine } from "./gate-week.js";
 import { ask } from "./worker-client.js";
 import { localDate } from "./new-day.js";
 import { LATE_NIGHT_ENDS_HOUR, LATE_NIGHT_KEY, previousDate } from "../src/session/late-night.js";
@@ -469,6 +470,7 @@ function settingsState(reply: ReplyFor["settings"]): HTMLElement {
       `${reply.resolved.newLimit} new/day, ${reply.resolved.interleave}`,
     ],
     ["versions", `app ${versionLabel()} · schema v${reply.schemaVersion} · sqlite ${reply.sqliteVersion}`],
+    ["last fix", gateWeekLine(APP_LAST_FIX, localDate(new Date()))],
   ];
   for (const [name, text] of lines) {
     const line = document.createElement("p");
