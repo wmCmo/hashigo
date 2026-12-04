@@ -1046,6 +1046,12 @@ words, the reason, and the measurement that settled it.
     Nanami clips on 3,556 live cards, ~72k characters, within Google's free monthly allowance.
     The clips stay stored and `audio-gc` keeps them; clearing the setting brings them back. A
     setting, not code, so the corpus tests (built on Mochi's audio) keep testing review logic.
+    * 2026-12-05: a word clip with no 読み waited forever (分掌: "this word's clip waits for its
+      reading"). 3,332 of his cards never got a 読み, because the laptop helper refuses unless
+      UniDic and OpenJTalk agree, and Nanami's clips had hidden it. `wordPronunciation` now
+      falls back to the card's stored furigana (`禁(きん)じ得(え)ない` → きんじえない), the reading
+      he already sees; 読み still wins. Furigana agreed with 読み on 18 of the 19 cards that have
+      both (市場 いちば/しじょう). 48 cards still wait: no furigana, or furigana that isn't kana.
 
 ## Ratified 2026-08-22 — small calls an agent had made without authority
 
