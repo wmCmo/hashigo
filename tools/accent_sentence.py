@@ -113,10 +113,49 @@ def counted_nani(features):
     return features
 
 
+# The adjective endings whose head sits one mora before the dictionary form's.
+INFLECTED_ADJECTIVE_ENDINGS = {"連用テ接続": "ク", "連用タ接続": "カッ", "仮定形": "ケレ"}
+KATAKANA = re.compile(r"[ァ-ヺー]")
+SPECIAL_MORAE = frozenset("ンーッ")
+
+
+def inflected_adjective(features):
+    """うまく IS う*まく, NOT うま*く (2026-12-04).
+
+    An accented い-adjective has its head on the last mora of the stem: うま*い,
+    たか*い, たのし*い. Its く, かった and ければ forms move the head back one: う*まく,
+    た*かかった, た*かければ, たの*しく [NHK, OJAD's 活用 table]. OpenJTalk's dictionary
+    does this for some words (早く, ひどく, 旨く) and not others: うまく/上手く, 高く, 白く,
+    長く, 遅く, 楽しく, 難しく and おいしく all keep the dictionary head, so 切り抜ける's
+    sentence showed うま*く while the audio said う*まく. A head still on the stem's
+    last mora in one of these forms moves back one. A one-mora stem (良く よ*く) has
+    nowhere to go; a flat adjective (赤く) has acc 0 and a chained phrase (赤くなった)
+    carries a head past the stem, so neither matches. A head that would land on
+    ん, ー or っ goes one further back (しんどかった し*んどかった). Only 自立: やすく in
+    読みやすく is the compound's and stays OpenJTalk's. Measured on the September
+    sentence corpus: 97 of 3,704 sentences change, every one an adjective."""
+    for feature in features:
+        ending = INFLECTED_ADJECTIVE_ENDINGS.get(feature.get("cform"))
+        if (ending is None or feature.get("pos") != "形容詞"
+                or feature.get("pos_group1") != "自立"):
+            continue
+        pron = "".join(KATAKANA.findall(feature["pron"]))
+        if not pron.endswith(ending):
+            continue
+        stem = split_morae(pron[: -len(ending)])
+        if len(stem) < 2 or feature["acc"] != len(stem):
+            continue
+        head = len(stem) - 1
+        while head > 1 and stem[head - 1] in SPECIAL_MORAE:
+            head -= 1
+        feature["acc"] = head
+    return features
+
+
 def analyse(text):
     """[[(kana, head, devoiced)] per phrase], or (None, why)."""
     morae, order = {}, []
-    features = counted_nani(pyopenjtalk.run_frontend(text))
+    features = inflected_adjective(counted_nani(pyopenjtalk.run_frontend(text)))
     for label in pyopenjtalk.make_label(features):
         phoneme = PHONEME_RE.search(label)
         a, f, i = A_RE.search(label), F_RE.search(label), I_RE.search(label)
