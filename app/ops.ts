@@ -72,7 +72,15 @@ function paintUndo(): void {
   undoButton.title = top === undefined ? "nothing to undo" : `undo: ${top.describe}`;
 }
 
+// main.ts sets this while a card is being previewed: undo there must not take back a real
+// grade the preview knows nothing about. Returns true when it handled the press itself.
+let undoHold: (() => Promise<boolean>) | null = null;
+export function holdUndo(hold: (() => Promise<boolean>) | null): void {
+  undoHold = hold;
+}
+
 export async function runUndo(): Promise<void> {
+  if (undoHold !== null && (await undoHold())) return;
   const entry = undoStack.at(-1);
   if (entry === undefined) return;
   undoButton.disabled = true;

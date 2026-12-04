@@ -1028,6 +1028,15 @@ words, the reason, and the measurement that settled it.
     Not a field on each card's sync record: that would change every card's sent-hash and
     make each device resend its whole collection once. `scripts/sync-set.ts --move`.
 
+77. **"Preview" is the review screen, not grading; the card window is "view".** 2026-12-04.
+    Zach: *"right now the preview is not preview, it's actually viewing the card — preview
+    should show the actual review screen, except that we're not reviewing anything"*. The
+    view's **preview** button loads that card into the review screen itself: the same prompt
+    side, audio on entry, canvas, reveal steps and Reading rule, with a "preview · not graded"
+    tag. Grading, the arrows, the tag and undo all end it without writing anything — undo
+    because it would otherwise take back the last REAL grade (`holdUndo` in `ops.ts`) — and
+    the view reopens. Forward direction only.
+
 ## Ratified 2026-08-22 — small calls an agent had made without authority
 
 `OVERNIGHT.md` §4 (in `notes/archive/`) listed ten; five were settled by later

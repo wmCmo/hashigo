@@ -21,6 +21,7 @@ import {
   refreshAfterOp,
   runCardOp,
   runUndo,
+  holdUndo,
   templateRow,
 } from "./ops.js";
 import { newCardFrom, setReviewCard } from "./found-in.js";
@@ -91,6 +92,7 @@ import {
 } from "./shadow-controls.js";
 import type {
   AnswerRefusal,
+  ReplyFor,
   TemplateChoice,
 } from "./protocol.js";
 import type { FieldOutput } from "./field-ops.js";
@@ -170,6 +172,12 @@ let inputHandles: InputHandle[] = [];
 let currentPinned = false;
 let currentArchived = false;
 let peekOffset = 0;
+// PREVIEW (2026-12-04, Zach: "preview should show the actual review screen, except that
+// we're not reviewing anything"). The review screen shows this card instead of the plan's:
+// the same prompt side, audio on entry, canvas and reveal steps. Nothing is graded; a
+// grade, the arrows or the tag end it and the view it came from reopens.
+let lastProgress: ReplyFor["next"]["progress"] | null = null;
+let previewing: { cardId: string; reply: ReplyFor["preview"] } | null = null;
 
 function makeDrawable(result: { widgets: readonly { element: HTMLElement; name: string; attributes: Readonly<Record<string, string>> }[] }): DrawHandle[] {
   const handles: DrawHandle[] = [];
@@ -312,8 +320,13 @@ function releaseCard(): void {
 }
 
 async function showCardAt(): Promise<void> {
-  const reply = await ask<"next">({ kind: "next", offset: peekOffset });
+  const reply = previewing === null ? await ask<"next">({ kind: "next", offset: peekOffset }) : previewReply(previewing.reply);
+  if (previewing !== null) {
+    doneView.hidden = true;
+    reviewView.hidden = false;
+  }
   maxLookBehind = reply.progress.answered;
+  lastProgress = reply.progress;
   progressLabel.textContent =
     `${reply.progress.answeredToday}/${reply.progress.plannedToday}` +
     (reply.progress.reasksRemaining > 0 ? ` +${reply.progress.reasksRemaining}` : "");
@@ -438,6 +451,16 @@ async function showCardAt(): Promise<void> {
     if (!revealed) reveal();
   });
   deckLine.replaceChildren(document.createTextNode(reply.deckPath));
+  if (previewing !== null) {
+    const chip = tag("preview · not graded", "reasktag", "eye");
+    chip.setAttribute("role", "button");
+    chip.tabIndex = 0;
+    chip.title = "end the preview and go back to the plan";
+    chip.addEventListener("click", () => void endPreview());
+    deckLine.appendChild(chip);
+    progressLabel.textContent = "preview";
+    progressLabel.title = "previewing a card — nothing is graded";
+  }
   if (reply.isNew) deckLine.appendChild(tag("new card", "newtag", "sparkle"));
   if (reply.reask) deckLine.appendChild(tag("again · not graded", "reasktag", "repeat-once"));
   if (reply.card.direction === "reverse") deckLine.appendChild(tag("reversed", "reversetag", "arrows-left-right"));
@@ -507,7 +530,51 @@ function paintPeek(): void {
 
 async function showSessionCard(): Promise<void> {
   peekOffset = 0;
+  previewing = null;
   await showCardAt();
+}
+
+function previewReply(card: ReplyFor["preview"]): ReplyFor["next"] {
+  return {
+    card: card.card,
+    deckPath: card.deckPath,
+    pinned: card.pinned,
+    archived: card.archived,
+    isNew: false,
+    reask: false,
+    overdueDays: 0,
+    dueAt: null,
+    lastReviewedAt: null,
+    progress: lastProgress!,
+    kind: "card",
+    id: 0,
+  };
+}
+
+async function startPreview(cardId: string): Promise<void> {
+  const reply = await ask<"preview">({ kind: "preview", cardId });
+  if (reply.card === null) {
+    say("that card is not in this database", true);
+    return;
+  }
+  lastProgress ??= (await ask<"next">({ kind: "next", offset: 0 })).progress;
+  while (layers.length > 0) closeTop();
+  peekOffset = 0;
+  previewing = { cardId, reply };
+  await showCardAt();
+}
+
+holdUndo(async () => {
+  if (previewing === null) return false;
+  say("undo is off in a preview — nothing was graded, back to the plan");
+  await endPreview();
+  return true;
+});
+
+async function endPreview(): Promise<void> {
+  const cardId = previewing?.cardId ?? null;
+  await showSessionCard();
+  if (cardId !== null) await openPreview(cardId);
 }
 
 function tag(text: string, className: string, glyph?: IconName): HTMLElement {
@@ -693,6 +760,11 @@ function scaleSides(card: MountedCard<HTMLElement>): void {
 
 async function grade(remembered: boolean): Promise<void> {
   if (mounted === null) return;
+  if (previewing !== null) {
+    say(`preview over — nothing was graded (you'd have pressed ${remembered ? "remembered" : "forgot"})`);
+    await endPreview();
+    return;
+  }
   const durationMs = Math.round(performance.now() - shownAt);
   forgotButton.disabled = true;
   rememberedButton.disabled = true;
@@ -1086,6 +1158,10 @@ document.addEventListener("keydown", (event) => {
 });
 
 async function stepCard(delta: number): Promise<void> {
+  if (previewing !== null) {
+    await endPreview();
+    return;
+  }
   const next = peekOffset + delta;
   if (next < -maxLookBehind) {
     say("that is as far back as this session goes");
@@ -1152,7 +1228,7 @@ async function openPreview(cardId: string): Promise<void> {
   root.className = "layer";
   root.setAttribute("role", "dialog");
   root.setAttribute("aria-modal", "true");
-  root.setAttribute("aria-label", `preview: ${reply.name}`);
+  root.setAttribute("aria-label", `view: ${reply.name}`);
 
   const backdrop = document.createElement("div");
   backdrop.className = "layer-backdrop";
@@ -1166,11 +1242,11 @@ async function openPreview(cardId: string): Promise<void> {
   const head = document.createElement("div");
   head.className = "layer-head layer-head-preview";
   const title = document.createElement("span");
-  title.textContent = reply.card === null ? "card not found" : `${reply.deckPath} · preview`;
+  title.textContent = reply.card === null ? "card not found" : `${reply.deckPath} · view`;
   const close = document.createElement("button");
   close.type = "button";
   close.className = "layer-close";
-  close.setAttribute("aria-label", "close this preview");
+  close.setAttribute("aria-label", "close this card");
   setIcon(close, "x");
   close.addEventListener("click", () => closeIfTop(root));
   const ops = document.createElement("div");
@@ -1268,6 +1344,7 @@ function paintLayerOps(layer: Layer, host: HTMLElement): void {
       () => void runCardOp(layer.archived ? "unarchive" : "archive", layer.cardId),
     ],
     ["edit", false, () => openEditor()],
+    ...(layer.prepared === null ? [] : ([["preview", false, () => void startPreview(layer.cardId)]] as const)),
     ...(layer.prepared === null
       ? []
       : ([["new card", false, () => newCardFrom(layer.root, layer.prepared as PreparedCard)]] as const)),

@@ -253,7 +253,7 @@ function openTileMenu(hit: BrowseHit, label: string): void {
     list.appendChild(button);
   };
 
-  item("eye", "preview", "every side at once, nothing graded", () => void shell().openPreview(hit.cardId));
+  item("eye", "view", "every side at once, nothing graded — preview from there", () => void shell().openPreview(hit.cardId));
   item("pencil-simple", "edit", "the fields, the template, the deck", () => void openEditorById(hit.cardId));
   item(
     hit.pinned ? "push-pin-slash" : "push-pin",
