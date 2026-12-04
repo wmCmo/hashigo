@@ -81,9 +81,13 @@ export function parse(raw: unknown): Descriptor | string {
     if (kind !== "speech") return "only speech can be previewed";
     const asked = catalogueVoice(typeof body["voice"] === "string" ? body["voice"] : null);
     if (asked === null) return "preview needs a voice from the catalogue";
+    // A card's own sentence, when the caller has one (2026-12-04: Zach compared voices on
+    // 泥まみれだった, and the fixed sample line says nothing about that sentence's ending).
+    const own = typeof body["text"] === "string" ? body["text"].trim() : "";
+    if (own.length > MAX_PROMPT) return `text over ${MAX_PROMPT} characters`;
     return {
       kind: "speech",
-      text: sampleLine(asked.lang),
+      text: own === "" ? sampleLine(asked.lang) : own,
       lang: asked.lang,
       voice: asked.name,
       options: {},

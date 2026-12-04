@@ -226,6 +226,13 @@ describe("generation on the Worker answers like the laptop, and keeps what it ma
     expect(status).toBe(422);
   });
 
+  it("a preview speaks the card's own sentence when given one, else the sample line — 2026-12-04", () => {
+    const own = parse({ kind: "speech", preview: true, voice: "ja-JP-Neural2-D", text: "彼の服は泥まみれだった。" }) as { text: string };
+    expect(own.text).toBe("彼の服は泥まみれだった。");
+    const sample = parse({ kind: "speech", preview: true, voice: "ja-JP-Neural2-D" }) as { text: string };
+    expect(sample.text).toBe("橋を渡ってから、箸でご飯を食べました。");
+  });
+
   it("a preview stores nothing", async () => {
     const e = { ...env(), GOOGLE_TTS_SECRET: "g" };
     const [status] = await generate(parse({ kind: "speech", preview: true, voice: "en-US-Neural2-J" }) as never, e, { synthesise: fakeSpeech });

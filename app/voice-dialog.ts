@@ -1,11 +1,20 @@
+import { fillVoiceFor } from "../src/generate/speech.js";
 import { GOOGLE_VOICES } from "../src/generate/voices.js";
+import { cloudHeaders, cloudUrl } from "./cloud.js";
 import { bareLayer, closeIfTop, pushLayer } from "./layers.js";
 import { pushUndo, refreshAfterOp } from "./ops.js";
 import type { VoiceTarget } from "./protocol.js";
 import { say } from "./ui.js";
 import { ask } from "./worker-client.js";
 
-export function openVoiceDialog(target: VoiceTarget, targetId: string, name: string): void {
+// `samples`: the card's own speech (its word, then its sentence), so a voice is judged on the
+// card it would speak, not on a fixed line (2026-12-04, 泥まみれだった).
+export function openVoiceDialog(
+  target: VoiceTarget,
+  targetId: string,
+  name: string,
+  samples: readonly { readonly text: string; readonly lang: string | null }[] = [],
+): void {
   const root = document.createElement("div");
   root.className = "layer layer-confirm";
   root.setAttribute("role", "dialog");
@@ -56,6 +65,15 @@ export function openVoiceDialog(target: VoiceTarget, targetId: string, name: str
   go.textContent = "set voice";
   go.disabled = true;
   bar.append(cancel, go);
+  const hear = document.createElement("button");
+  hear.type = "button";
+  hear.className = "gcard-op";
+  hear.textContent = samples.length === 0 ? "▶ hear a sample" : "▶ hear this card";
+  hear.title = samples.length === 0 ? "the voice's sample line" : samples.map((s) => s.text).join(" · ");
+  hear.addEventListener("click", () => {
+    const lang = samples[0]?.lang ?? "ja-JP";
+    void hearVoice(select.value === "" ? fillVoiceFor(lang) : select.value, samples, hear);
+  });
 
   let asked = 0;
   const reprice = async (): Promise<void> => {
@@ -99,7 +117,7 @@ export function openVoiceDialog(target: VoiceTarget, targetId: string, name: str
     })();
   });
 
-  panel.append(heading, text, select, price, bar);
+  panel.append(heading, text, select, hear, price, bar);
   root.append(backdrop, panel);
   pushLayer(bareLayer(root));
 
@@ -120,4 +138,38 @@ export function openVoiceDialog(target: VoiceTarget, targetId: string, name: str
     }
   })();
   select.focus();
+}
+
+async function hearVoice(
+  voice: string,
+  samples: readonly { readonly text: string }[],
+  button: HTMLButtonElement,
+): Promise<void> {
+  button.disabled = true;
+  const was = button.textContent;
+  try {
+    for (const sample of samples.length === 0 ? [{ text: "" }] : samples) {
+      button.textContent = "…";
+      const response = await fetch(cloudUrl("/generate/"), {
+        method: "POST",
+        headers: cloudHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ kind: "speech", preview: true, voice, ...(sample.text === "" ? {} : { text: sample.text }) }),
+      });
+      const body = (await response.json().catch(() => ({}))) as { audio?: string; mime?: string; error?: string; text?: string };
+      if (!response.ok || typeof body.audio !== "string") throw new Error(body.error ?? `the server answered ${response.status}`);
+      button.textContent = "♪";
+      const clip = new Audio(`data:${body.mime ?? "audio/mpeg"};base64,${body.audio}`);
+      await new Promise<void>((done) => {
+        clip.addEventListener("ended", () => done(), { once: true });
+        clip.addEventListener("error", () => done(), { once: true });
+        void clip.play().catch(() => done());
+      });
+    }
+    say(`${voice}${samples.length === 0 ? "" : ` — ${samples.map((s) => s.text).join(" · ")}`}`);
+  } catch (cause) {
+    say(`could not play ${voice}: ${(cause as Error).message}`, true);
+  } finally {
+    button.textContent = was;
+    button.disabled = false;
+  }
 }

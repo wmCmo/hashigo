@@ -1,4 +1,5 @@
 import { BlobUrlScope } from "../src/blobs/url.js";
+import { audioAddress } from "../src/render/audio.js";
 import { browserDocument, CLASS } from "../src/render/index.js";
 import { mountPrepared, type MountedCard, type PreparedCard } from "../src/review/index.js";
 import { ask, listenToWorker } from "./worker-client.js";
@@ -1775,6 +1776,21 @@ function fitTextarea(area: HTMLTextAreaElement): void {
 
 const EDITABLE_FIELD_TYPES = new Set(["plain", "boolean", "number", "accent"]);
 
+/** The card's generated speech, word first then the longer lines, for the voice picker. */
+function speechSamples(card: MountedCard<HTMLElement>): { text: string; lang: string | null }[] {
+  const seen = new Set<string>();
+  const out: { text: string; lang: string | null }[] = [];
+  for (const mount of card.result.media) {
+    const address = audioAddress(card.result, mount);
+    if (address === null || address.origin !== "generator" || address.request.kind !== "speech") continue;
+    const text = address.request.text.trim();
+    if (text === "" || seen.has(text)) continue;
+    seen.add(text);
+    out.push({ text, lang: address.request.lang });
+  }
+  return out.sort((a, b) => a.text.length - b.text.length);
+}
+
 function openCardMenu(cardId: string, name: string): void {
   const root = document.createElement("div");
   root.className = "layer layer-confirm layer-menu";
@@ -1847,8 +1863,8 @@ function openCardMenu(cardId: string, name: string): void {
     () => void runCardOp(currentArchived ? "unarchive" : "archive", cardId),
   );
 
-  item("speaker-high", "voice", "which voice this card's new clips are made in", () =>
-    openVoiceDialog("card", cardId, name),
+  item("speaker-high", "voice", "which voice this card's new clips are made in — hear each on this card", () =>
+    openVoiceDialog("card", cardId, name, mounted !== null && mounted.cardId === cardId ? speechSamples(mounted) : []),
   );
 
   if (mounted !== null && mounted.cardId === cardId) {
