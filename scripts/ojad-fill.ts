@@ -24,6 +24,9 @@ const apply = process.argv.includes("--apply");
 // same cached sentence, the app would get when the card is first shown). --cards a,b: only these.
 const generate = process.argv.includes("--generate");
 const cardsArg = process.argv.indexOf("--cards");
+// --redo (with --cards): recompute those cards' OJAD even though they have one — after an
+// analyser fix (2026-12-04: 何年 read なにねん on seven cards).
+const redo = process.argv.includes("--redo");
 const only = cardsArg === -1 ? null : new Set((process.argv[cardsArg + 1] ?? "").split(",").filter((id) => id !== ""));
 
 if (existsSync(".env")) process.loadEnvFile(".env");
@@ -80,9 +83,12 @@ const db = openDatabase(scratch, { applySchema: false });
 try {
   for (const payload of merged) mergeSync(db, payload);
 
-  const localIds = (db.prepare("SELECT id FROM cards WHERE local = 1 AND archived = 0").all() as { id: string }[])
-    .map((row) => row.id)
-    .filter((id) => only === null || only.has(id));
+  // Named cards are taken whatever made them (a Mochi card's OJAD can need a redo too);
+  // otherwise only app-made cards, the ones no batch run ever annotated.
+  const localIds =
+    only !== null
+      ? [...only]
+      : (db.prepare("SELECT id FROM cards WHERE local = 1 AND archived = 0").all() as { id: string }[]).map((row) => row.id);
   const targets: { cardId: string; fieldId: string }[] = [];
   let missingSentence = 0;
   for (const cardId of localIds) {
@@ -94,7 +100,9 @@ try {
     const held = db
       .prepare("SELECT value FROM card_field_values WHERE card_id = ? AND field_id = ?")
       .get(cardId, marks.id) as { value: string } | undefined;
-    if (held !== undefined && held.value.trim() !== "") continue;
+    const again = redo && only !== null && only.has(cardId);
+    if (held !== undefined && held.value.trim() !== "" && !again) continue;
+    if (again) db.prepare("DELETE FROM card_field_values WHERE card_id = ? AND field_id = ?").run(cardId, marks.id);
     const request = fieldGenerationRequest(source, {
       fields: card.template.fields,
       values: card.values,

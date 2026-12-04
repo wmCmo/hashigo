@@ -85,10 +85,39 @@ def split_morae(reading):
     return out
 
 
+def counted_nani(features):
+    """何 BEFORE A COUNTER IS なん, NOT なに (2026-12-04).
+
+    OpenJTalk tags that 何 as a number (名詞・数) and reads it ナニ with the head on
+    its second mora: 何年も came out なに*ねんも on 恥辱's sentence, and 何度/何時/何世代
+    the same way on six more cards. The pronoun 何 (何も "nothing", 何が) is tagged
+    代名詞 and its ナニ is right, so only the number-before-a-counter case changes:
+    ナン, head on な, as 何年 なんねん [1]. The counter keeps its own reading, so 何本
+    stays なんぼん and 何分 なんぷん; feeding the text as なん would lose that
+    (なんほん, なんぶん, measured). Also before a counting noun tagged 一般 (何曜日,
+    何世代). Not before 色: OpenJTalk reads that one ショク ("how many colours") where
+    the sentence almost always means なにいろ, so it is wrong either way and left alone.
+    The accent moves only off the second mora, which would now be ん; any other head is
+    OpenJTalk's own and is kept. Words that are one dictionary entry (何語, 何様, 何事)
+    never reach this."""
+    for index, feature in enumerate(features[:-1]):
+        following = features[index + 1]
+        if (feature["string"] == "何" and feature.get("pos_group1") == "数"
+                and feature["pron"] == "ナニ" and following.get("pos") == "名詞"
+                and following.get("pos_group1") in ("接尾", "一般")
+                and following["string"] != "色"):
+            feature["pron"] = "ナン"
+            feature["read"] = "ナン"
+            if feature["acc"] == 2:
+                feature["acc"] = 1
+    return features
+
+
 def analyse(text):
     """[[(kana, head, devoiced)] per phrase], or (None, why)."""
     morae, order = {}, []
-    for label in pyopenjtalk.extract_fullcontext(text):
+    features = counted_nani(pyopenjtalk.run_frontend(text))
+    for label in pyopenjtalk.make_label(features):
         phoneme = PHONEME_RE.search(label)
         a, f, i = A_RE.search(label), F_RE.search(label), I_RE.search(label)
         if not (phoneme and a and f and i):
@@ -110,7 +139,7 @@ def analyse(text):
             morae[key]["devoiced"] = True
 
     labelled = [morae[key] for key in order]
-    kana = split_morae("".join(READING_CHAR.findall(pyopenjtalk.g2p(text, kana=True))))
+    kana = split_morae("".join(READING_CHAR.findall("".join(f["pron"] for f in features))))
     # THE ONE INVARIANT THAT MATTERS. The labels decide the marks and the kana
     # decides what is shown; if they disagree by one, every mark after that point
     # is on the WRONG kana and the card looks perfectly fine. Refuse instead.
