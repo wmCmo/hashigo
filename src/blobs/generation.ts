@@ -95,9 +95,33 @@ export interface GenerationRequest {
   readonly options?: Readonly<Record<string, string>>;
 }
 
+/**
+ * VOICES THAT NEVER PLAY — decision 78. A synced setting, a JSON list of voice names. Zach,
+ * 2026-12-04, after まみれ's sentence turned out to say どろまみれだ*った in Mochi's Nanami:
+ * *"i don't trust nami anymore"*. Their clips stay stored (and `audio-gc` keeps them) but no
+ * lookup returns them, so a card that had one falls through to the fill voice and, if that is
+ * missing too, gets a Google clip made like any other gap. Clearing the setting undoes it.
+ */
+export const DISTRUSTED_VOICES_KEY = "audio.distrusted-voices";
+
+export function distrustedVoices(db: SqliteHandle): string[] {
+  const row = db.prepare("SELECT value FROM settings WHERE key = ?").get(DISTRUSTED_VOICES_KEY) as
+    | { value: string }
+    | undefined;
+  try {
+    const parsed = JSON.parse(row?.value ?? "[]") as unknown;
+    return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
 const LOOKUP_SQL = `
 SELECT hash FROM blobs
  WHERE kind = ? AND source_text = ? AND voice IS ? AND lang IS ? AND options = ?
+   AND (voice IS NULL OR voice NOT IN (
+     SELECT value FROM json_each(COALESCE((SELECT value FROM settings
+       WHERE key = '${DISTRUSTED_VOICES_KEY}' AND json_valid(value) AND json_type(value) = 'array'), '[]'))))
    AND byte_size > 0
    AND hash NOT IN (
      SELECT value FROM json_each(COALESCE((SELECT value FROM settings WHERE key = 'clips.retired'), '[]')))

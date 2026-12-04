@@ -5,6 +5,7 @@ import Database from "better-sqlite3";
 
 import { openBlobStoreDatabase, type BlobStore } from "../src/blobs/index.js";
 import { openDatabase } from "../src/db/index.js";
+import { distrustedVoices } from "../src/blobs/generation.js";
 import {
   audioReach,
   audioRows,
@@ -77,6 +78,7 @@ export async function measureAudio(options: {
   const sources: string[] = [];
   let reachMerged: AudioReach;
   let retiredMerged: Set<string>;
+  let distrustedMerged: string[] = [];
   try {
     const mergedDb = openDatabase(merged, { applySchema: false });
     try {
@@ -86,6 +88,7 @@ export async function measureAudio(options: {
       }
       reachMerged = audioReach(mergedDb);
       retiredMerged = retiredSet(mergedDb);
+      distrustedMerged = distrustedVoices(mergedDb);
     } finally {
       mergedDb.close();
     }
@@ -105,6 +108,8 @@ export async function measureAudio(options: {
     plan = planAudioGc(rows, [reachLaptop, reachMerged], retired, {
       now: options.now ?? new Date(),
       graceDays: options.graceDays,
+      // Decision 78: clips in a distrusted voice are unused, not garbage. Keep them.
+      distrusted: [...new Set([...distrustedVoices(laptop), ...distrustedMerged])],
     });
     rowHashes = new Set(
       (laptop.prepare("SELECT hash FROM blobs").all() as { hash: string }[]).map((row) => row.hash),

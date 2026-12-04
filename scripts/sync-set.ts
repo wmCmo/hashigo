@@ -33,6 +33,8 @@ const wants: Want[] = [];
 const archives: string[] = [];
 // --move <cardId> <deck path or id>: put the card in another deck (decision 76, `cards.moved`).
 const moves: { cardId: string; deck: string }[] = [];
+// --setting <key> <value>: a synced setting (e.g. audio.distrusted-voices, decision 78).
+const settingArgs: { key: string; value: string }[] = [];
 for (let i = 0; i < args.length; i += 1) {
   const flag = args[i];
   const next = args[i + 1] ?? "";
@@ -42,8 +44,9 @@ for (let i = 0; i < args.length; i += 1) {
   else if (flag === "--from") wants.at(-1)!.from = next;
   else if (flag === "--archive") archives.push(next);
   else if (flag === "--move") moves.push({ cardId: next, deck: args[i + 2] ?? "" });
+  else if (flag === "--setting") settingArgs.push({ key: next, value: args[i + 2] ?? "" });
 }
-if ((wants.length === 0 && archives.length === 0 && moves.length === 0) || wants.some((w) => w.fieldId === "" || (w.value === undefined) === (w.from === undefined))) {
+if ((wants.length === 0 && archives.length === 0 && moves.length === 0 && settingArgs.length === 0) || wants.some((w) => w.fieldId === "" || (w.value === undefined) === (w.from === undefined))) {
   console.error("each --card needs a --field and exactly one of --value / --from");
   process.exit(2);
 }
@@ -104,7 +107,13 @@ const deckIdOf = (pathOrId: string): string => {
 let moved: CardMoves = parseMoves(previous?.archive.settings.find((x) => x.key === MOVED_KEY)?.value);
 for (const m of moves) moved = uniteMoves(moved, { [m.cardId]: { deck: deckIdOf(m.deck), at: now } });
 seed.close();
-const settings = Object.keys(moved).length === 0 ? [] : [{ key: MOVED_KEY, value: JSON.stringify(moved) }];
+// This slot's earlier settings ride along, so a later run doesn't drop one before every device has it.
+const carried = new Map((previous?.archive.settings ?? []).filter((x) => x.key !== MOVED_KEY).map((x) => [x.key, x.value]));
+for (const s of settingArgs) carried.set(s.key, s.value);
+const settings = [
+  ...(Object.keys(moved).length === 0 ? [] : [{ key: MOVED_KEY, value: JSON.stringify(moved) }]),
+  ...[...carried].map(([key, value]) => ({ key, value })),
+];
 const fieldValues = [...values.values()];
 const payload: SyncPayload = {
   syncVersion: freshest.syncVersion,
@@ -177,6 +186,11 @@ try {
   );
   for (const cardId of archives) console.log(`  ${cardId}: archive ${unarchived.includes(cardId) ? "did NOT land" : "lands"}`);
   for (const cardId of archives) if (!flags.has(cardId)) console.log(`  ${cardId}: no such card on any device`);
+  for (const s of settingArgs) {
+    const held = (db.prepare("SELECT value FROM settings WHERE key = ?").get(s.key) as { value: string } | undefined)?.value;
+    console.log(`  setting ${s.key}: ${held === s.value ? "lands" : `did NOT land (${held ?? "absent"})`}`);
+    if (held !== s.value) throw new Error("self-check failed — nothing sent");
+  }
   const misplaced = moves.filter(
     (m) => (db.prepare("SELECT deck_id FROM cards WHERE id = ?").get(m.cardId) as { deck_id: string } | undefined)?.deck_id !== moved[m.cardId]?.deck,
   );

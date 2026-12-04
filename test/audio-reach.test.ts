@@ -27,7 +27,18 @@ describe("planAudioGc", () => {
     const devices = reach(["a-plays-on-laptop", "b-plays-only-on-a-device"], ["c-fallback-only"]);
     const plan = planAudioGc(rows, [laptop, devices], new Set(["d-retired"]), { now: NOW, graceDays: 14 });
     expect(plan.doomed.map((r) => r.hash)).toEqual(["f-orphan"]);
-    expect(plan.kept).toEqual({ reached: 3, retired: 1, recent: 1 });
+    expect(plan.kept).toEqual({ reached: 3, retired: 1, recent: 1, distrusted: 0 });
+  });
+
+  it("keeps a clip in a distrusted voice even though nothing plays it — decision 78", () => {
+    const nanami = { ...row("g-mochi-nanami"), voice: "ja-JP-NanamiNeural" };
+    const plan = planAudioGc([nanami, row("f-orphan")], [reach([])], new Set(), {
+      now: NOW,
+      graceDays: 0,
+      distrusted: ["ja-JP-NanamiNeural"],
+    });
+    expect(plan.doomed.map((r) => r.hash)).toEqual(["f-orphan"]);
+    expect(plan.kept.distrusted).toBe(1);
   });
 
   it("would remove the device-only clip if it judged by the laptop alone — which is why it never does", () => {

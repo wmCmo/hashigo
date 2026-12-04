@@ -1037,6 +1037,16 @@ words, the reason, and the measurement that settled it.
     because it would otherwise take back the last REAL grade (`holdUndo` in `ops.ts`) — and
     the view reopens. Forward direction only.
 
+78. **Mochi's Microsoft voices never play: `audio.distrusted-voices`.** 2026-12-04. まみれ's
+    sentence clip, imported from Mochi in `ja-JP-NanamiNeural`, said どろまみれだ*った (high
+    through だ, measured) where OJAD and the card say どろま*みれだった; Zach heard it and checked
+    OJAD. *"i don't trust nami anymore."* A synced setting lists voices no lookup returns
+    (`["ja-JP-NanamiNeural", "ja-JP-DaichiNeural"]` on his devices): a card falls through to the
+    Google fill voice, and a missing clip is made like any gap, with the card's reading. 6,776
+    Nanami clips on 3,556 live cards, ~72k characters, within Google's free monthly allowance.
+    The clips stay stored and `audio-gc` keeps them; clearing the setting brings them back. A
+    setting, not code, so the corpus tests (built on Mochi's audio) keep testing review logic.
+
 ## Ratified 2026-08-22 — small calls an agent had made without authority
 
 `OVERNIGHT.md` §4 (in `notes/archive/`) listed ten; five were settled by later

@@ -53,6 +53,8 @@ export interface AudioGcPlan {
     readonly reached: number;
     readonly retired: number;
     readonly recent: number;
+    /** Mochi's Microsoft voices (decision 78): unused, but kept so the switch can be undone. */
+    readonly distrusted: number;
   };
 }
 
@@ -71,16 +73,19 @@ export function planAudioGc(
   rows: readonly AudioRow[],
   reaches: readonly AudioReach[],
   retired: ReadonlySet<string>,
-  options: { readonly now: Date; readonly graceDays: number },
+  options: { readonly now: Date; readonly graceDays: number; readonly distrusted?: readonly string[] },
 ): AudioGcPlan {
   const cutoff = new Date(options.now.getTime() - options.graceDays * 86_400_000).toISOString();
   const doomed: AudioRow[] = [];
   let reached = 0;
   let keptRetired = 0;
   let recent = 0;
+  let distrusted = 0;
   for (const row of rows) {
     if (reaches.some((reach) => reach.plays.has(row.hash) || reach.fallback.has(row.hash))) {
       reached += 1;
+    } else if (row.voice !== null && (options.distrusted ?? []).includes(row.voice)) {
+      distrusted += 1;
     } else if (retired.has(row.hash)) {
       keptRetired += 1;
     } else if (row.createdAt > cutoff) {
@@ -89,7 +94,7 @@ export function planAudioGc(
       doomed.push(row);
     }
   }
-  return { doomed, kept: { reached, retired: keptRetired, recent } };
+  return { doomed, kept: { reached, retired: keptRetired, recent, distrusted } };
 }
 
 export function retiredSet(db: SqliteHandle): Set<string> {
