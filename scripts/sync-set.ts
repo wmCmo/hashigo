@@ -1,26 +1,13 @@
-import { copyFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { gunzipSync } from "node:zlib";
+import { readFileSync } from "node:fs";
 
 import { openDatabase } from "../src/db/index.js";
-import { MOVED_KEY, mergeSync, parseMoves, uniteMoves, type CardMoves, type SyncPayload } from "../src/sync/index.js";
+import { MOVED_KEY, mergeSync, parseMoves, uniteMoves, type CardFlags, type CardMoves, type SyncPayload } from "../src/sync/index.js";
+import { carriedValues, openMailbox } from "./lib/mailbox.js";
 
 const SLOT = "dev-manual-fix";
 const args = process.argv.slice(2);
 const apply = args.includes("--apply");
 
-process.loadEnvFile(".env");
-const base = (process.env["VITE_MAILBOX_URL"] ?? "").replace(/\/+$/, "");
-const headers = { Authorization: `Bearer ${process.env["VITE_MAILBOX_TOKEN"] ?? ""}` };
-
-async function payloadOf(id: string): Promise<SyncPayload | null> {
-  const response = await fetch(`${base}/sync/${encodeURIComponent(id)}`, { headers });
-  if (!response.ok) return null;
-  let bytes = Buffer.from(await response.arrayBuffer());
-  if (bytes[0] === 0x1f && bytes[1] === 0x8b) bytes = gunzipSync(bytes);
-  return JSON.parse(bytes.toString("utf8")) as SyncPayload;
-}
 
 interface Want {
   cardId: string;
@@ -60,28 +47,18 @@ if ((wants.length === 0 && archives.length === 0 && moves.length === 0 && settin
   process.exit(2);
 }
 
-const peers = (
-  (await (await fetch(`${base}/sync/`, { headers })).json()) as { peers: { deviceId: string }[] }
-).peers;
-let freshest: SyncPayload | null = null;
-for (const { deviceId } of peers) {
-  if (!/^dev-[0-9a-f]{12}$/.test(deviceId)) continue;
-  const payload = await payloadOf(deviceId);
-  if (payload !== null && (freshest === null || payload.archive.createdAt > freshest.archive.createdAt)) {
-    freshest = payload;
-  }
-}
-if (freshest === null) throw new Error("no device payload in the mailbox");
-// Cards made by scripts/cards-add.ts live in its own slot until a device sends
-// them back. Read it too, so a fix to a card made minutes ago is not refused as
-// "no such card" (2026-11-28: six 四字熟語 Reference links).
-const made = await payloadOf("dev-cards-add");
+// Every slot and delta (scripts/lib/mailbox.ts): a card made minutes ago by cards-add is in
+// the state too, so a fix to it is not refused as "no such card" (2026-11-28).
+const mailbox = await openMailbox();
+const freshest = mailbox.freshest;
+const previous = mailbox.slot(SLOT);
+const live = mailbox.state("live.db");
 
 const now = new Date().toISOString();
-const values = new Map<string, { cardId: string; fieldId: string; value: string }>();
+// Earlier values ride along, except one a device has changed since (the one carry rule).
+const values = carriedValues(previous, live);
 const clocks = new Map<string, string>();
-const previous = await payloadOf(SLOT);
-for (const v of previous?.archive.fieldValues ?? []) values.set(`${v.cardId}|${v.fieldId}`, v);
+// Every earlier card clock rides along too: an archive (新, 2026-12-01) carries no value.
 for (const f of previous?.cardFlags ?? []) clocks.set(f.cardId, f.updatedAt);
 // Carry this slot's own earlier flags as sent, so a later run can't send a device's
 // older "not archived" under the archive's clock before every device has pulled it.
@@ -92,7 +69,7 @@ const sources = new Map<string, SyncPayload>();
 for (const want of wants) {
   let value = want.value;
   if (want.from !== undefined) {
-    if (!sources.has(want.from)) sources.set(want.from, (await payloadOf(want.from))!);
+    if (!sources.has(want.from)) sources.set(want.from, mailbox.slot(want.from)!);
     value = sources
       .get(want.from)!
       .archive.fieldValues.find((v) => v.cardId === want.cardId && v.fieldId === want.fieldId)?.value;
@@ -102,7 +79,13 @@ for (const want of wants) {
   clocks.set(want.cardId, now);
 }
 
-const flags = new Map([...(made?.cardFlags ?? []), ...freshest.cardFlags].map((f) => [f.cardId, f]));
+const flags = new Map<string, CardFlags>();
+for (const payload of mailbox.payloads) {
+  for (const f of payload.cardFlags) {
+    const held = flags.get(f.cardId);
+    if (held === undefined || f.updatedAt > held.updatedAt) flags.set(f.cardId, f);
+  }
+}
 
 // Decks are seeded from the Mochi import, so the seed resolves a path to its id.
 const seed = openDatabase("build/hashigo.db", { applySchema: false });
@@ -161,13 +144,8 @@ const payload: SyncPayload = {
   retiredClips: [],
 };
 
-const dir = mkdtempSync(join(tmpdir(), "sync-set-"));
-const file = join(dir, "check.db");
-copyFileSync("build/hashigo.db", file);
-const db = openDatabase(file, { applySchema: false });
+const db = mailbox.state("check.db");
 try {
-  mergeSync(db, freshest);
-  if (made !== null) mergeSync(db, made);
   const cards = [...new Set([...fieldValues.map((v) => v.cardId), ...archives, ...moves.map((m) => m.cardId)])];
   const snapshot = (): Map<string, string> =>
     new Map(
@@ -211,18 +189,15 @@ try {
   if (landed !== fieldValues.length || touched.length > 0 || unarchived.length > 0 || misplaced.length > 0) {
     throw new Error("self-check failed — nothing sent");
   }
-} finally {
-  db.close();
-  rmSync(dir, { recursive: true, force: true });
+} catch (cause) {
+  mailbox.close();
+  throw cause;
 }
 
 if (!apply) {
   console.log(`DRY RUN — would send ${fieldValues.length} value(s) from ${SLOT}. Add --apply to send.`);
 } else {
-  const response = await fetch(`${base}/sync/${SLOT}`, {
-    method: "PUT",
-    headers: { ...headers, "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  console.log(`sent ${fieldValues.length} value(s) from ${SLOT}: ${response.status} ${await response.text()}`);
+  const sent = await mailbox.put(SLOT, payload);
+  console.log(`sent ${fieldValues.length} value(s) from ${SLOT}: ${sent.line}`);
 }
+mailbox.close();

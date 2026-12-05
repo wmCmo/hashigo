@@ -1076,6 +1076,16 @@ words, the reason, and the measurement that settled it.
       neighbours (いずれ彼女に flattened 彼女), and a blunter version broke する off its noun.
       Measured: 21 of 417 sentences change (ぶどう flat, 擁護 頭高, そつなく そ*つなく); those 21
       cards were re-marked.
+    * **Batch C.** The scripts that write live data read it ONE way: `scripts/lib/mailbox.ts`
+      (every slot's base and deltas) with one carry-forward rule, decided by the merge's clocks.
+      Moving onto it found a real bug: the old rule compared against the devices alone and so
+      dropped this slot's own sends they had not pulled yet (21 fresh OJAD lines). sync-set,
+      ojad-fill, cards-add and template-set use it; the three one-offs (template-heal,
+      accent-push, clip-redo) keep their own reading, which their logic depends on.
+      **Card titles were NOT derived from the word field**, as first planned: measured, 506 of
+      508 differences are deliberate labels (器（うつわ）, めす（雌）, はたち (as in 20 years old))
+      or field markup that doesn't belong in a title (cloze `{{…}}`, `[[links]]`). The real
+      defect was the duplicate check reading titles only; it now also matches the word field.
 
 ## Ratified 2026-08-22 — small calls an agent had made without authority
 

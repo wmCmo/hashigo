@@ -96,6 +96,14 @@ describe("createCard", () => {
     expect(second.cardId).not.toBe(first.cardId);
   });
 
+  it("a title with a reading hint still counts: a new 器 duplicates 器（うつわ） — decision 79", () => {
+    const d = db();
+    const first = createCard(d, { deckId: "d", templateId: "tango", name: "器" });
+    d.prepare("UPDATE cards SET name = '器（うつわ）' WHERE id = ?").run(first.cardId);
+    expect(cardsNamed(d, "tango", "器")).toEqual([{ cardId: first.cardId, deckPath: "日本語", archived: false }]);
+    expect(() => createCard(d, { deckId: "d", templateId: "tango", name: "器" })).toThrow(DuplicateCardError);
+  });
+
   it("does not call a blank name or a template-less card a duplicate", () => {
     const d = db();
     createCard(d, { deckId: "d", templateId: "tango", name: "" });

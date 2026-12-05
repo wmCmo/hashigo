@@ -101,10 +101,15 @@ export function cardsNamed(db: SqliteHandle, templateId: string | null, name: st
       .prepare(
         `SELECT c.id AS cardId, dp.path AS deckPath, c.archived AS archived
            FROM cards c JOIN deck_paths dp ON dp.deck_id = c.deck_id
-          WHERE c.template_id = ? AND c.name = ?
+          WHERE c.template_id = ?
+            AND (c.name = ?
+                 -- The title can carry a reading hint (器（うつわ）, めす（雌）) on purpose, so a new
+                 -- 器 is also a duplicate of a card whose WORD is 器 (decision 79, batch C).
+                 OR EXISTS (SELECT 1 FROM card_field_values v
+                             WHERE v.card_id = c.id AND v.field_id = 'name' AND trim(v.value) = ?))
           ORDER BY c.archived, c.id`,
       )
-      .all(templateId, name.trim()) as { cardId: string; deckPath: string; archived: number }[]
+      .all(templateId, name.trim(), name.trim()) as { cardId: string; deckPath: string; archived: number }[]
   ).map((row) => ({ cardId: row.cardId, deckPath: row.deckPath, archived: row.archived === 1 }));
 }
 

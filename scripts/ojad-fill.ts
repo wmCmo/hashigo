@@ -1,14 +1,12 @@
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { gunzipSync } from "node:zlib";
 
 import { extractSentences, loadMarks, type AnnotatedLine } from "../src/accent/marks.js";
 import { generationIdentity, generationKey } from "../src/blobs/generation.js";
 import { loadCard } from "../src/cards/index.js";
 import { wordPronunciation } from "../src/review/gaps.js";
-import { openDatabase } from "../src/db/index.js";
 import { fieldWithRole } from "../src/fields/roles.js";
 import {
   fieldGenerationRequest,
@@ -17,7 +15,8 @@ import {
   storeTextResolver,
   stripThinking,
 } from "../src/generate/index.js";
-import { deltaPayload, mergeSync, type CardFlags, type SyncDelta, type SyncPayload } from "../src/sync/index.js";
+import { mergeSync, type CardFlags, type SyncPayload } from "../src/sync/index.js";
+import { carriedValues, openMailbox } from "./lib/mailbox.js";
 
 const SLOT = "dev-ojad-fill";
 const apply = process.argv.includes("--apply");
@@ -30,59 +29,16 @@ const cardsArg = process.argv.indexOf("--cards");
 const redo = process.argv.includes("--redo");
 const only = cardsArg === -1 ? null : new Set((process.argv[cardsArg + 1] ?? "").split(",").filter((id) => id !== ""));
 
-if (existsSync(".env")) process.loadEnvFile(".env");
-const base = (process.env["VITE_MAILBOX_URL"] ?? "").replace(/\/+$/, "");
-const token = process.env["VITE_MAILBOX_TOKEN"] ?? "";
-if (base === "" || token === "") {
-  console.error("VITE_MAILBOX_URL and VITE_MAILBOX_TOKEN must be in .env");
-  process.exit(2);
-}
-const headers = { Authorization: `Bearer ${token}` };
-
-async function payloadOf(id: string): Promise<SyncPayload | null> {
-  const response = await fetch(`${base}/sync/${encodeURIComponent(id)}`, { headers });
-  if (!response.ok) return null;
-  let bytes = Buffer.from(await response.arrayBuffer());
-  if (bytes[0] === 0x1f && bytes[1] === 0x8b) bytes = gunzipSync(bytes);
-  return JSON.parse(bytes.toString("utf8")) as SyncPayload;
-}
-
-const listing = (await (await fetch(`${base}/sync/`, { headers })).json()) as {
-  peers: { deviceId: string }[];
-};
-// Every slot, bases and deltas, cards-add's included: a card a batch made a minute ago is in
-// no device's payload yet (2026-11-30: 晴耕雨読 waited two days for its OJAD).
-let freshest: SyncPayload | null = null;
-const merged: SyncPayload[] = [];
-for (const { deviceId } of listing.peers) {
-  if (deviceId === SLOT) continue;
-  const payload = await payloadOf(deviceId);
-  if (payload === null) continue;
-  merged.push(payload);
-  if (/^dev-[0-9a-f]{12}$/.test(deviceId) &&
-      (freshest === null || payload.archive.createdAt > freshest.archive.createdAt)) {
-    freshest = payload;
-  }
-  const deltas = await fetch(`${base}/sync/${encodeURIComponent(deviceId)}/delta`, { headers });
-  if (deltas.ok) {
-    let bytes = Buffer.from(await deltas.arrayBuffer());
-    if (bytes[0] === 0x1f && bytes[1] === 0x8b) bytes = gunzipSync(bytes);
-    const text = bytes.toString("utf8").trim();
-    if (text.startsWith("[")) {
-      for (const delta of JSON.parse(text) as SyncDelta[]) merged.push(deltaPayload(delta, new Date().toISOString()));
-    }
-  }
-}
-if (freshest === null) throw new Error("no device payload in the mailbox");
-console.log(`freshest device payload: ${freshest.archive.createdAt} · ${merged.length} payloads merged`);
+// Every slot and delta except this one (scripts/lib/mailbox.ts), so a card cards-add made a
+// minute ago is here (晴耕雨読, 2026-11-30) and this slot's own last send is not.
+const mailbox = await openMailbox({ exclude: SLOT });
+const { base, headers, freshest } = mailbox;
+console.log(`freshest device payload: ${freshest.archive.createdAt} · ${mailbox.payloads.length} payloads merged`);
 
 const scratchDir = mkdtempSync(join(tmpdir(), "ojad-fill-"));
-const scratch = join(scratchDir, "hashigo.db");
-copyFileSync("build/hashigo.db", scratch);
-const db = openDatabase(scratch, { applySchema: false });
+const db = mailbox.state("hashigo.db");
 
 try {
-  for (const payload of merged) mergeSync(db, payload);
 
   // Named cards are taken whatever made them (a Mochi card's OJAD can need a redo too);
   // otherwise only app-made cards, the ones no batch run ever annotated.
@@ -177,25 +133,17 @@ try {
   );
 
   const now = new Date().toISOString();
-  const previous = await payloadOf(SLOT);
+  const previous = mailbox.slot(SLOT);
   const flags = new Map<string, CardFlags>();
-  for (const payload of merged) {
+  for (const payload of mailbox.payloads) {
     for (const f of payload.cardFlags) {
       const held = flags.get(f.cardId);
       if (held === undefined || f.updatedAt > held.updatedAt) flags.set(f.cardId, f);
     }
   }
-  const values = new Map<string, { cardId: string; fieldId: string; value: string }>();
+  // The one carry rule: earlier values ride along unless a device has changed one since.
+  const values = carriedValues(previous, mailbox.state("devices.db"));
   const clocks = new Map<string, string>();
-  const onDevices = new Map(
-    (db.prepare("SELECT card_id || '|' || field_id AS k, value FROM card_field_values").all() as { k: string; value: string }[])
-      .map((row) => [row.k, row.value] as const),
-  );
-  for (const v of previous?.archive.fieldValues ?? []) {
-    const held = onDevices.get(`${v.cardId}|${v.fieldId}`);
-    if (held !== undefined && held.trim() !== "" && held !== v.value) continue;
-    values.set(`${v.cardId}|${v.fieldId}`, v);
-  }
   for (const f of previous?.cardFlags ?? []) clocks.set(f.cardId, f.updatedAt);
   for (const row of rows) {
     const got = db
@@ -241,11 +189,8 @@ try {
     retiredClips: [],
   };
 
-  const checkFile = join(scratchDir, "check.db");
-  copyFileSync("build/hashigo.db", checkFile);
-  const check = openDatabase(checkFile, { applySchema: false });
+  const check = mailbox.state("check.db");
   try {
-    for (const merging of merged) mergeSync(check, merging);
     const snapshot = (): Map<string, string> =>
       new Map(
         (
@@ -280,14 +225,10 @@ try {
   if (!apply) {
     console.log(`DRY RUN — would send ${fieldValues.length} value(s) from ${SLOT}. Add --apply to send.`);
   } else {
-    const response = await fetch(`${base}/sync/${SLOT}`, {
-      method: "PUT",
-      headers: { ...headers, "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    console.log(`sent ${fieldValues.length} value(s) from ${SLOT}: ${response.status} ${await response.text()}`);
+    const sent = await mailbox.put(SLOT, payload);
+    console.log(`sent ${fieldValues.length} value(s) from ${SLOT}: ${sent.line}`);
   }
 } finally {
-  db.close();
+  mailbox.close();
   rmSync(scratchDir, { recursive: true, force: true });
 }

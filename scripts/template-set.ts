@@ -1,10 +1,7 @@
-import { copyFileSync, existsSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { gunzipSync } from "node:zlib";
 
-import { openDatabase, type Db } from "../src/db/index.js";
+import type { Db } from "../src/db/index.js";
 import { exportSync, mergeSync, type SyncPayload } from "../src/sync/index.js";
+import { openMailbox } from "./lib/mailbox.js";
 
 // Change one exact piece of text in named templates, on every device, through the
 // mailbox. Dry until --apply.
@@ -31,43 +28,11 @@ if (voiceSwap === null && (templates.length === 0 || from === undefined || to ==
   process.exit(2);
 }
 
-if (existsSync(".env")) process.loadEnvFile(".env");
-const base = (process.env["VITE_MAILBOX_URL"] ?? "").replace(/\/+$/, "");
-const token = process.env["VITE_MAILBOX_TOKEN"] ?? "";
-if (base === "" || token === "") {
-  console.error("VITE_MAILBOX_URL and VITE_MAILBOX_TOKEN must be in .env");
-  process.exit(2);
-}
-const headers = { Authorization: `Bearer ${token}` };
-
-async function payloadOf(id: string): Promise<SyncPayload | null> {
-  const response = await fetch(`${base}/sync/${encodeURIComponent(id)}`, { headers });
-  if (!response.ok) return null;
-  let bytes = Buffer.from(await response.arrayBuffer());
-  if (bytes[0] === 0x1f && bytes[1] === 0x8b) bytes = gunzipSync(bytes);
-  return JSON.parse(bytes.toString("utf8")) as SyncPayload;
-}
-
-const listing = (await (await fetch(`${base}/sync/`, { headers })).json()) as { peers: { deviceId: string }[] };
-let freshest: SyncPayload | null = null;
-for (const { deviceId } of listing.peers) {
-  if (!/^dev-[0-9a-f]{12}$/.test(deviceId)) continue;
-  const payload = await payloadOf(deviceId);
-  if (payload !== null && (freshest === null || payload.archive.createdAt > freshest.archive.createdAt)) freshest = payload;
-}
-if (freshest === null) throw new Error("no device payload in the mailbox");
-const previous = await payloadOf(SLOT);
+// Every slot and delta (scripts/lib/mailbox.ts), this slot's last send included.
+const mailbox = await openMailbox();
+const { freshest } = mailbox;
 console.log(`freshest payload: ${freshest.archive.createdAt}`);
-
-const scratchDir = mkdtempSync(join(tmpdir(), "template-set-"));
-const fresh = (file: string): Db => {
-  const path = join(scratchDir, file);
-  copyFileSync("build/hashigo.db", path);
-  const db = openDatabase(path, { applySchema: false });
-  mergeSync(db, freshest!);
-  if (previous !== null) mergeSync(db, previous);
-  return db;
-};
+const fresh = (file: string): Db => mailbox.state(file);
 
 const db = fresh("hashigo.db");
 try {
@@ -169,15 +134,10 @@ try {
   if (!apply) {
     console.log(`DRY RUN — would send ${changed.size} template(s), ${fieldsChanged.size} field(s) from ${SLOT}. Add --apply to send.`);
   } else {
-    const response = await fetch(`${base}/sync/${SLOT}`, {
-      method: "PUT",
-      headers: { ...headers, "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    console.log(`sent ${changed.size} template(s) from ${SLOT}: ${response.status} ${await response.text()}`);
+    const response = await mailbox.put(SLOT, payload);
+    console.log(`sent ${changed.size} template(s), ${fieldsChanged.size} field(s) from ${SLOT}: ${response.line}`);
     if (!response.ok) process.exitCode = 1;
   }
 } finally {
-  db.close();
-  rmSync(scratchDir, { recursive: true, force: true });
+  mailbox.close();
 }
