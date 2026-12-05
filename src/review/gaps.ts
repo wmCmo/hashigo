@@ -25,22 +25,21 @@ export interface Pronunciation {
 }
 
 /**
- * A word's reading from its stored furigana generation, `禁(きん)じ得(え)ない` → きんじえない,
- * when the card has no 読み (2026-12-05, decision 78's follow-up). 3,332 of his cards never got
- * a 読み — the laptop helper refuses unless UniDic and OpenJTalk agree — and Mochi's Nanami
- * clips hid that; once they stopped playing, every one of those word clips waited forever.
- * The furigana is the reading he already sees on the card. Null unless the result is kana.
+ * A word's reading from its stored furigana generation, `禁(きん)じ得(え)ない` → きんじえない.
+ * Used ONCE, 2026-12-05, to fill 読み on the 3,294 cards that never had one (decision 78's
+ * follow-up) — the clip reads 読み alone; Zach: "isn't it easier to just fill the reading
+ * field instead of letting that read two fields". Null unless the result is kana.
  */
 export function furiganaReading(db: SqliteHandle, word: string): string | null {
   const stored = resolveDescriptorText(db, { kind: "furigana", text: word, lang: null, voice: null, options: {} });
   if (stored === null) return null;
-  // Two shapes: a reading per kanji run, 禁(きん)じ得(え)ない, or one for the whole word,
-  // 一握り(ひとにぎり).
+  // Two shapes: a reading per kanji run, 禁(きん)じ得(え)ない and けが人(にん), or one for the
+  // whole word, 一握り(ひとにぎり). Per-run first: けが人(にん) is けがにん, not にん.
+  const clean = (text: string): string => text.replace(/[〜~～…・、。\s]/g, "");
+  const perRun = clean(stored.replace(/[\p{Script=Han}々〆ヶ]+\(([^()]*)\)/gu, "$1"));
+  if (perRun !== "" && isKana(perRun)) return perRun;
   const whole = /^(.+)\(([^()]+)\)$/.exec(stored.trim());
-  const spelled = whole !== null && whole[1]!.replace(/[、。\s]/g, "") === word.replace(/[、。\s]/g, "") ? whole[2]! : stored;
-  const reading = spelled
-    .replace(/[\p{Script=Han}々〆ヶ]+\(([^()]*)\)/gu, "$1")
-    .replace(/[〜~～…・、。\s]/g, "");
+  const reading = whole !== null && clean(whole[1]!) === clean(word) ? clean(whole[2]!) : "";
   return reading !== "" && isKana(reading) ? reading : null;
 }
 
@@ -66,7 +65,7 @@ export function wordPronunciation(
   const yomi = yomiOf(db, cardId);
   const spoken = text.trim();
   if (spoken !== name && spoken !== yomi) return null;
-  const reading = yomi ?? (isKana(name) ? name : null) ?? furiganaReading(db, name);
+  const reading = yomi ?? (isKana(name) ? name : null);
   if (reading === null) return { waiting: true };
   const accent = accentOfLabel(card.label ?? "", reading);
   return accent === null ? { waiting: false } : { waiting: false, pronounce: { reading, accent } };

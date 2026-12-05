@@ -1048,10 +1048,14 @@ words, the reason, and the measurement that settled it.
     setting, not code, so the corpus tests (built on Mochi's audio) keep testing review logic.
     * 2026-12-05: a word clip with no 読み waited forever (分掌: "this word's clip waits for its
       reading"). 3,332 of his cards never got a 読み, because the laptop helper refuses unless
-      UniDic and OpenJTalk agree, and Nanami's clips had hidden it. `wordPronunciation` now
-      falls back to the card's stored furigana (`禁(きん)じ得(え)ない` → きんじえない), the reading
-      he already sees; 読み still wins. Furigana agreed with 読み on 18 of the 19 cards that have
-      both (市場 いちば/しじょう). 48 cards still wait: no furigana, or furigana that isn't kana.
+      UniDic and OpenJTalk agree, and Nanami's clips had hidden it. A code fallback to the
+      stored furigana shipped first (v0.10.30); Zach: *"don't you think it's easier to just fill
+      the reading field instead of letting that read two fields and decide the logic?"* So 読み
+      was FILLED on 3,294 cards from their furigana (`禁(きん)じ得(え)ない` → きんじえない), sent
+      through sync, and the fallback removed: the clip reads 読み alone. Checked against
+      OpenJTalk: 98.8% agree, and none of the 41 differences was a wrong furigana (a random
+      sample caught けが人(にん) → にん first; the per-kanji rule now runs before the whole-word
+      one). 48 cards still wait: no furigana, or furigana that isn't kana.
 
 ## Ratified 2026-08-22 — small calls an agent had made without authority
 

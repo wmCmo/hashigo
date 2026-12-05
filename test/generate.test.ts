@@ -1231,7 +1231,7 @@ describe("a word clip's reading and accent", () => {
     expect(wordPronunciation(db, "maku", "まく")).toEqual({ waiting: false });
   });
 
-  it("with no 読み, takes the reading from the stored furigana — 分掌, 2026-12-05", () => {
+  it("reads a word's reading out of its stored furigana — the 読み fill of 2026-12-05", () => {
     const db = wordDb();
     const furigana = (word: string, text: string): void => {
       storeDescriptorText(db, { kind: "furigana", text: word, lang: null, voice: null, options: {} }, text);
@@ -1243,21 +1243,21 @@ describe("a word clip's reading and accent", () => {
     };
     card("bunshou", "分掌", "平板");
     furigana("分掌", "分掌(ぶんしょう)");
-    expect(wordPronunciation(db, "bunshou", "分掌")).toEqual({ waiting: false, pronounce: { reading: "ぶんしょう", accent: 0 } });
+    expect(furiganaReading(db, "分掌")).toBe("ぶんしょう");
+    // The clip itself reads 読み only: no 読み, no clip (the fill wrote 読み instead).
+    expect(wordPronunciation(db, "bunshou", "分掌")).toEqual({ waiting: true });
     card("kinji", "禁じ得ない", "");
     furigana("禁じ得ない", "禁(きん)じ得(え)ない");
-    expect(wordPronunciation(db, "kinji", "禁じ得ない")).toEqual({ waiting: false });
     expect(furiganaReading(db, "禁じ得ない")).toBe("きんじえない");
     card("hitonigiri", "一握り", "");
     furigana("一握り", "一握り(ひとにぎり)");
     expect(furiganaReading(db, "一握り")).toBe("ひとにぎり");
     card("warau", "嗤う", "");
     furigana("嗤う", "嗤(嗤)う");
-    expect(wordPronunciation(db, "warau", "嗤う")).toEqual({ waiting: true });
-    // 読み, when present, always wins over the furigana.
-    furigana("塔", "塔(とう)");
-    db.prepare("UPDATE card_field_values SET value = 'たふ' WHERE card_id = 'tou-tower' AND field_id = 'yomi'").run();
-    expect(wordPronunciation(db, "tou-tower", "塔")).toMatchObject({ waiting: false, pronounce: { reading: "たふ" } });
+    expect(furiganaReading(db, "嗤う")).toBe(null);
+    card("keganin", "けが人", "");
+    furigana("けが人", "けが人(にん)");
+    expect(furiganaReading(db, "けが人")).toBe("けがにん");
   });
 
   it("leaves every other clip alone: a sentence, a template with no 型", () => {

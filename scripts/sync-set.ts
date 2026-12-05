@@ -1,4 +1,4 @@
-import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
@@ -45,6 +45,15 @@ for (let i = 0; i < args.length; i += 1) {
   else if (flag === "--archive") archives.push(next);
   else if (flag === "--move") moves.push({ cardId: next, deck: args[i + 2] ?? "" });
   else if (flag === "--setting") settingArgs.push({ key: next, value: args[i + 2] ?? "" });
+  // --values <file.jsonl>: one {"cardId","fieldId","value"} per line, for a bulk fill
+  // (2026-12-05: 3,294 読み values from the cards' own furigana).
+  else if (flag === "--values") {
+    for (const line of readFileSync(next, "utf8").split(/\r?\n/)) {
+      if (line.trim() === "") continue;
+      const v = JSON.parse(line) as { cardId: string; fieldId: string; value: string };
+      wants.push({ cardId: v.cardId, fieldId: v.fieldId, value: v.value });
+    }
+  }
 }
 if ((wants.length === 0 && archives.length === 0 && moves.length === 0 && settingArgs.length === 0) || wants.some((w) => w.fieldId === "" || (w.value === undefined) === (w.from === undefined))) {
   console.error("each --card needs a --field and exactly one of --value / --from");
@@ -177,7 +186,7 @@ try {
   const named = new Set(values.keys());
   const landed = fieldValues.filter((v) => after.get(`${v.cardId}|${v.fieldId}`) === v.value).length;
   const touched = [...before].filter(([k, v]) => !named.has(k) && after.get(k) !== v);
-  for (const want of wants) {
+  for (const want of wants.length > 20 ? [] : wants) {
     const k = `${want.cardId}|${want.fieldId}`;
     console.log(`  ${k}: ${JSON.stringify(before.get(k) ?? null)} -> ${JSON.stringify(after.get(k) ?? null)}`);
   }
