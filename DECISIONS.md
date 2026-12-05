@@ -1067,6 +1067,15 @@ words, the reason, and the measurement that settled it.
       alone (the `accents` fallback and the `readingOverride` wrapper are gone). The sidebar's
       due counts and the dashboard's "today" use `planNow`, the plan's own day, so late night
       mode no longer makes them disagree with the plan.
+    * **Batch B.** "Is there a clip?" has one candidate list (`audioHashCandidates`: asked voice,
+      fill voice, minus distrusted and retired) and one "does it play" (`playableAudioHash`);
+      the editor's speech check and redo stopped re-coding their own. The Worker's KV lookup
+      stays its own (another system). The card's head word in its example sentence takes its
+      型 accent (`head_word` in `tools/accent_sentence.py`; amends 43's "not cross-checked"),
+      but ONLY when every difference stays inside the word: merging it can re-join its
+      neighbours (いずれ彼女に flattened 彼女), and a blunter version broke する off its noun.
+      Measured: 21 of 417 sentences change (ぶどう flat, 擁護 頭高, そつなく そ*つなく); those 21
+      cards were re-marked.
 
 ## Ratified 2026-08-22 — small calls an agent had made without authority
 

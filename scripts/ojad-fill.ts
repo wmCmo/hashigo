@@ -7,6 +7,7 @@ import { gunzipSync } from "node:zlib";
 import { extractSentences, loadMarks, type AnnotatedLine } from "../src/accent/marks.js";
 import { generationIdentity, generationKey } from "../src/blobs/generation.js";
 import { loadCard } from "../src/cards/index.js";
+import { wordPronunciation } from "../src/review/gaps.js";
 import { openDatabase } from "../src/db/index.js";
 import { fieldWithRole } from "../src/fields/roles.js";
 import {
@@ -149,7 +150,17 @@ try {
   const rows = extractSentences(db).clean.filter((row) => wanted.has(row.cardId));
   const sentencesFile = join(scratchDir, "sentences.txt");
   const marksFile = join(scratchDir, "marks.jsonl");
-  writeFileSync(sentencesFile, rows.map((r) => r.sentence).join("\n") + "\n", "utf8");
+  // Each sentence carries its card's head word and that word's 型 accent, so the marks give
+  // the word the same accent the card shows (decision 79, batch B; tools/accent_sentence.py).
+  const lineFor = (row: (typeof rows)[number]): string => {
+    const name = ((db.prepare("SELECT name FROM cards WHERE id = ?").get(row.cardId) as { name: string } | undefined)?.name ?? "")
+      .replace(/[\u200b-\u200f\ufeff]/g, "")
+      .trim();
+    const word = name === "" ? null : wordPronunciation(db as never, row.cardId, name);
+    const accent = word !== null && word.waiting === false ? word.pronounce?.accent : undefined;
+    return accent === undefined ? row.sentence : `${row.sentence}\t${name}\t${accent}`;
+  };
+  writeFileSync(sentencesFile, rows.map(lineFor).join("\n") + "\n", "utf8");
   const python = spawnSync(
     ".venv-accent/Scripts/python",
     ["tools/accent_sentence.py", "--in", sentencesFile, "--out", marksFile],

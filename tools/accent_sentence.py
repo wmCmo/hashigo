@@ -152,10 +152,79 @@ def inflected_adjective(features):
     return features
 
 
-def analyse(text):
-    """[[(kana, head, devoiced)] per phrase], or (None, why)."""
+def head_word(features, word, accent):
+    """THE CARD'S OWN WORD TAKES THE CARD'S OWN ACCENT (2026-12-05, decision 79 batch B).
+
+    型 is worked out once per word, with hand adjudications on top; the sentence marks were
+    worked out separately, so a fix reached one and never the other (そつなく: 型 頭高, the
+    sentence そつ|な*く). Where the head word appears verbatim in its sentence, its nodes are
+    merged into one word carrying 型's accent (0 flat, n = the mora after which it drops).
+    A conjugated or kana-spelled occurrence is not found and is left as analysed."""
+    if not word or accent is None:
+        return features, None
+    for start in range(len(features)):
+        text, end = "", start
+        while end < len(features) and len(text) < len(word):
+            text += features[end]["string"]
+            end += 1
+        if text != word:
+            continue
+        nodes = features[start:end]
+        merged = dict(nodes[0])
+        merged["string"] = word
+        merged["pron"] = "".join(n["pron"] for n in nodes)
+        merged["read"] = "".join(n["read"] for n in nodes)
+        merged["mora_size"] = sum(n["mora_size"] for n in nodes)
+        if not 0 <= accent <= merged["mora_size"]:
+            return features, None
+        merged["acc"] = accent
+        return features[:start] + [merged] + features[end:], (start, len(nodes))
+    return features, None
+
+
+def analyse(text, word=None, accent=None):
+    """[[(kana, head, devoiced)] per phrase], or (None, why).
+
+    With a head word: the 型 version is used ONLY if every difference from the plain analysis
+    lies inside the word itself. Merging the word changes how OpenJTalk joins it to its
+    neighbours, and measured on 417 sentences that rewrote a neighbour's accent in many of the
+    48 that changed (いずれ彼女に flattened 彼女). Outside the word, the plain marks stand."""
+    base = inflected_adjective(counted_nani(pyopenjtalk.run_frontend(text)))
+    plain = analyse_features(base)
+    if word is None or plain[0] is None:
+        return plain
+    merged, at = head_word([dict(f) for f in base], word, accent)
+    if at is None:
+        return plain
+    headed = analyse_features(merged)
+    if headed[0] is None:
+        return plain
+    first = sum(len(split_morae("".join(READING_CHAR.findall(f["pron"])))) for f in merged[: at[0]])
+    span = range(first, first + len(split_morae("".join(READING_CHAR.findall(merged[at[0]]["pron"])))))
+
+    def flat(phrases):
+        out = []
+        for phrase in phrases:
+            for index, mora in enumerate(phrase):
+                out.append((mora[0], mora[1], mora[2], index == 0))
+        return out
+
+    a, b = flat(plain[0]), flat(headed[0])
+    if len(a) != len(b):
+        return plain
+    for position, (x, y) in enumerate(zip(a, b)):
+        if x == y:
+            continue
+        # A phrase may begin at the word's first mora or right after its last one.
+        inside = position in span or (position == span.stop and x[:3] == y[:3])
+        if not inside:
+            return plain
+    return headed
+
+
+def analyse_features(features):
+    """[[(kana, head, devoiced)] per phrase], or (None, why), from prepared NJD features."""
     morae, order = {}, []
-    features = inflected_adjective(counted_nani(pyopenjtalk.run_frontend(text)))
     for label in pyopenjtalk.make_label(features):
         phoneme = PHONEME_RE.search(label)
         a, f, i = A_RE.search(label), F_RE.search(label), I_RE.search(label)
@@ -225,10 +294,16 @@ def main():
     # Keyed by the SENTENCE, not by card: the same example sentence has the same
     # pronunciation wherever it appears, exactly as a blob has one address
     # whatever references it.
-    for sentence in sentences:
+    # A line is "sentence", or "sentence<TAB>head word<TAB>accent" to give the card's own word
+    # its 型 (head_word). The record's text is the sentence alone, which loadMarks matches on.
+    for line in sentences:
+        parts = line.split("\t")
+        sentence = parts[0]
+        word = parts[1] if len(parts) > 2 else None
+        accent = int(parts[2]) if len(parts) > 2 and parts[2].lstrip("-").isdigit() else None
         if sentence in seen:
             continue
-        phrases, why = analyse(sentence)
+        phrases, why = analyse(sentence, word, accent)
         if phrases is None:
             seen[sentence] = {"text": sentence, "ok": False, "why": why}
             tally["REFUSED"] += 1

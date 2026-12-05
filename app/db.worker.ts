@@ -76,7 +76,7 @@ import {
 } from "./deck-scope.js";
 import { isCatalogueVoice } from "../src/generate/voices.js";
 import { retireBlob, unretireBlob } from "../src/blobs/retire.js";
-import { audioHashCandidates } from "../src/cards/audio.js";
+import { audioHashCandidates, playableAudioHash } from "../src/cards/audio.js";
 import { suggestCards, type SuggestRow } from "./recent.js";
 import { GIST_FIELDS, gistOf } from "./gist.js";
 import { audioIsStale } from "./seed-freshness.js";
@@ -1558,7 +1558,7 @@ function recordFoundInFor(request: RecordFoundInRequest): void {
 }
 
 function fieldOutputsFor(request: FieldOutputsRequest): void {
-  const outputs = fieldOutputs(requireCards(), request.cardId).map((output) =>
+  const outputs = fieldOutputs(requireCards(), request.cardId, store).map((output) =>
     output.text === null ? output : { ...output, text: stripThinking(output.text) },
   );
   post({ kind: "fieldOutputs", id: request.id, outputs });
@@ -1612,7 +1612,10 @@ function redoInfo(request: RedoInfoRequest): void {
     origin: "generator",
     request: { kind: "speech", ...request.request },
   });
-  const present = candidates.find((hash) => store?.has(hash) ?? false) ?? candidates[0] ?? null;
+  const present =
+    playableAudioHash(db, request.cardId, { origin: "generator", request: { kind: "speech", ...request.request } }, store) ??
+    candidates[0] ??
+    null;
   const voice =
     present === null
       ? null

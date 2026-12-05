@@ -1,12 +1,11 @@
-import { generationIdentity, lookupGeneration } from "../src/blobs/generation.js";
-import { resolveAudioHash } from "../src/cards/audio.js";
+import { audioHashCandidates, playableAudioHash } from "../src/cards/audio.js";
+import type { BlobStore } from "../src/blobs/store.js";
 import type { BlobKind } from "../src/schema/index.js";
 import { decodeFieldOptions } from "../src/cards/index.js";
 import type { SqliteHandle } from "../src/db/browser.js";
 import { effectiveRole, fieldKind, ROLE_KEY, settingsOf } from "../src/fields/index.js";
 import {
   fieldGenerationRequest,
-  fillVoiceFor,
   isGeneratorType,
   resolveDescriptorText,
   resolveFieldGeneration,
@@ -124,16 +123,9 @@ function resolution(db: SqliteHandle, request: FieldGenerationRequest | null): R
     const match = resolveFieldGeneration(db, request).match;
     return match === "exact" ? "exact" : match === "other-voice" ? "loose" : "none";
   }
-  const asked = generationIdentity({
-    kind: request.kind,
-    text: request.text,
-    voice: request.voice,
-    lang: request.lang,
-    options: request.options,
-  });
-  if (lookupGeneration(db, asked) !== null) return "exact";
-  const fill = fillVoiceFor(asked.lang);
-  return asked.voice !== fill && lookupGeneration(db, { ...asked, voice: fill }) !== null
+  // The one candidate list (asked voice, then the fill voice, minus distrusted voices and
+  // retired clips) — decision 79, batch B. Corpus-wide, so "a clip exists" is the test here.
+  return audioHashCandidates(db, "", { origin: "generator", request: { ...request, kind: "speech" } }).length > 0
     ? "exact"
     : "none";
 }
@@ -602,7 +594,7 @@ export interface FieldOutput {
   } | null;
 }
 
-export function fieldOutputs(db: SqliteHandle, cardId: string): FieldOutput[] {
+export function fieldOutputs(db: SqliteHandle, cardId: string, store: BlobStore | null = null): FieldOutput[] {
   const templateId = (db.prepare(CARD_TEMPLATE).get(cardId) as { template_id: string | null } | undefined)
     ?.template_id;
   if (templateId === null || templateId === undefined) return [];
@@ -640,7 +632,8 @@ export function fieldOutputs(db: SqliteHandle, cardId: string): FieldOutput[] {
       options: request.options,
     };
     if (field.type === "speech") {
-      const present = resolveAudioHash(db, cardId, { origin: "generator", request: descriptor }) !== null;
+      // Does it PLAY on this device — the same test playback and the offline fill use.
+      const present = playableAudioHash(db, cardId, { origin: "generator", request: descriptor }, store) !== null;
       out.push({ fieldId: field.id, from, text: null, audio: present ? descriptor : null });
     } else {
       out.push({ fieldId: field.id, from, text: resolveDescriptorText(db, descriptor), audio: null });
