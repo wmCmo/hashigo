@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { scopeToSubtree, type ScopedDb } from "../app/deck-scope.js";
 import { suggestCards } from "../app/recent.js";
-import { readingOverride } from "../app/reading-override.js";
+import { yomiOf as readingOverride } from "../src/fields/yomi.js";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const SOURCE = join(ROOT, "build/hashigo.db");

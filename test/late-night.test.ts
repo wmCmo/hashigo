@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { MEMORY, openDatabase, type Db } from "../src/db/index.js";
-import { buildSession } from "../src/session/index.js";
+import { buildSession, planNow } from "../src/session/index.js";
 import { writeSetting } from "../src/session/settings.js";
 import {
   endOfDay,
@@ -213,6 +213,21 @@ describe("a grade made in late night", () => {
       const session = buildSession(db, { interleave: "due-first" });
       const result = session.answer(true);
       expect(result.review?.reviewedAt.includes("T23:59:59.999")).toBe(false);
+    } finally {
+      db.close();
+    }
+  });
+});
+
+describe("one 'today' for every screen — planNow, 2026-12-05", () => {
+  it("is yesterday's plan at 01:00 with late night on, and the calendar day without it", () => {
+    const db = openDatabase(MEMORY);
+    try {
+      expect(planNow(db, "2026-12-05T01:00:00.000+09:00").slice(0, 10)).toBe("2026-12-05");
+      writeSetting(db, LATE_NIGHT_KEY, "2026-12-04");
+      expect(planNow(db, "2026-12-05T01:00:00.000+09:00").slice(0, 10)).toBe("2026-12-04");
+      // From 06:00 the mode is over, whatever the setting still says (71).
+      expect(planNow(db, "2026-12-05T07:00:00.000+09:00").slice(0, 10)).toBe("2026-12-05");
     } finally {
       db.close();
     }

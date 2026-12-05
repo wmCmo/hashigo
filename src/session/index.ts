@@ -5,6 +5,7 @@ export {
   ReviewSession,
   SessionCompleteError,
   buildSession,
+  planNow,
   newTracksStartedOn,
   upcomingCardIds,
   interleaveTracks,

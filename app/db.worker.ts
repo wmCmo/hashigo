@@ -1,6 +1,8 @@
 /// <reference lib="webworker" />
 
 import { SqliteBlobStore } from "../src/blobs/sqlite.js";
+import { yomiOf } from "../src/fields/yomi.js";
+import { localDate } from "../src/scheduler/index.js";
 import { count } from "./plural.js";
 import { exportLocalArchive } from "../src/backup/index.js";
 import {
@@ -44,6 +46,7 @@ import { directionForTrackKind } from "../src/cards/index.js";
 import { ACCENT_FIELD_TYPE, READING_FIELD, cardGaps, prepareCard, readingSwitch, wordPronunciation } from "../src/review/index.js";
 import {
   buildSession,
+  planNow,
   readSessionSettings,
   upcomingCardIds,
   writeSetting,
@@ -76,7 +79,6 @@ import { retireBlob, unretireBlob } from "../src/blobs/retire.js";
 import { audioHashCandidates } from "../src/cards/audio.js";
 import { suggestCards, type SuggestRow } from "./recent.js";
 import { GIST_FIELDS, gistOf } from "./gist.js";
-import { readingOverride } from "./reading-override.js";
 import { audioIsStale } from "./seed-freshness.js";
 import {
   COUNT_HELD,
@@ -1074,6 +1076,7 @@ function createCard(request: CreateCardRequest): void {
 
 function decks(request: DecksRequest): void {
   const db = requireCards();
+  const today = localDate(planNow(db));
   const rows = db
     .prepare(
       `SELECT dp.deck_id AS id, dp.path AS path, d.parent_id AS parentId,
@@ -1082,11 +1085,11 @@ function decks(request: DecksRequest): void {
               (SELECT count(*) FROM card_tracks t JOIN cards c2 ON c2.id = t.card_id
                 WHERE c2.deck_id = dp.deck_id AND ${liveTrack("t", "c2")}
                   AND t.due_at IS NOT NULL
-                  AND ${dueOnOrBefore("t", "date('now','localtime')")}) AS due
+                  AND ${dueOnOrBefore("t", "?")}) AS due
          FROM deck_paths dp JOIN decks d ON d.id = dp.deck_id
         ORDER BY dp.path`,
     )
-    .all() as {
+    .all(today) as {
     id: string;
     path: string;
     cards: number;
@@ -1492,7 +1495,19 @@ function syncMerge(request: SyncMergeRequest): void {
 function generatedText(request: GeneratedTextRequest): void {
   const db = requireCards();
   let yomi: string | null | undefined;
+  let head: string | undefined;
+  const bare = (text: string): string => text.replace(/[\u200b-\u200f\ufeff]/g, "").trim();
   const texts = request.slots.map((slot) => {
+    // The head word's furigana is its 読み — one reading for the screen, the clip and the
+    // accent (2026-12-05). Mochi's stored furigana only when there is no 読み, or for
+    // furigana on any other text, where the word's 読み would be wrong.
+    if (slot.kind === "furigana" && request.cardId !== undefined) {
+      head ??= bare((db.prepare("SELECT name FROM cards WHERE id = ?").get(request.cardId) as { name: string } | undefined)?.name ?? "");
+      if (bare(slot.text) === head) {
+        if (yomi === undefined) yomi = yomiOf(db, request.cardId);
+        if (yomi !== null) return yomi;
+      }
+    }
     const stored = resolveDescriptorText(db, {
       kind: slot.kind as never,
       text: slot.text,
@@ -1500,10 +1515,7 @@ function generatedText(request: GeneratedTextRequest): void {
       voice: slot.voice,
       options: slot.options,
     });
-    if (stored !== null) return stripThinking(stored);
-    if (slot.kind !== "furigana" || request.cardId === undefined) return stored;
-    if (yomi === undefined) yomi = readingOverride(db, request.cardId);
-    return yomi;
+    return stored === null ? null : stripThinking(stored);
   });
   post({ kind: "generatedText", id: request.id, texts });
 }
@@ -1616,13 +1628,7 @@ function redoInfo(request: RedoInfoRequest): void {
     )
     .get(request.cardId) as { value: string } | undefined;
   const base = head?.value.replace(/[\u200b-\u200f\ufeff]/g, "").trim() ?? "";
-  let alias = readingOverride(db, request.cardId) ?? "";
-  if (alias === "" && base !== "") {
-    const row = db.prepare("SELECT reading FROM accents WHERE text = ? AND reading IS NOT NULL LIMIT 1").get(base) as
-      | { reading: string }
-      | undefined;
-    alias = row?.reading ?? "";
-  }
+  const alias = yomiOf(db, request.cardId) ?? "";
   const readings = base !== "" && alias !== "" && base !== alias ? [{ base, alias }] : [];
   const word = wordPronunciation(db, request.cardId, request.request.text);
   const pronounce = word !== null && word.waiting === false ? (word.pronounce ?? null) : null;

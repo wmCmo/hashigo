@@ -1057,6 +1057,17 @@ words, the reason, and the measurement that settled it.
       sample caught けが人(にん) → にん first; the per-kanji rule now runs before the whole-word
       one). 48 cards still wait: no furigana, or furigana that isn't kana.
 
+79. **One source per fact: the simplification pass of 2026-12-05.** Zach, after the 読み fill:
+    *"do you think that there are any other places that we made it harder and more
+    complicated than it should be?"*, then *"we'll do it across the code base"*. A read-only
+    audit (three passes, findings verified) listed eight; he took all eight, in batches.
+    * **Batch A.** Templates' speech fields ask for Neural2-C instead of Mochi's Nanami/Daichi
+      (`template-set.ts --voice`), so a lookup gets the voice it asked for. The head word's
+      furigana is its 読み (Mochi's stored furigana only without one), and redo reads 読み
+      alone (the `accents` fallback and the `readingOverride` wrapper are gone). The sidebar's
+      due counts and the dashboard's "today" use `planNow`, the plan's own day, so late night
+      mode no longer makes them disagree with the plan.
+
 ## Ratified 2026-08-22 — small calls an agent had made without authority
 
 `OVERNIGHT.md` §4 (in `notes/archive/`) listed ten; five were settled by later

@@ -21,8 +21,13 @@ const all = (flag: string): string[] => args.flatMap((a, i) => (a === flag && ar
 const templates = all("--template");
 const from = all("--from")[0];
 const to = all("--to")[0];
-if (templates.length === 0 || from === undefined || to === undefined) {
+// --voice <old> <new>: every speech field asking for <old> asks for <new> instead
+// (2026-12-05: the templates still asked for Mochi's Nanami, decision 78).
+const voiceSwaps = args.flatMap((a, i) => (a === "--voice" ? [{ from: args[i + 1] ?? "", to: args[i + 2] ?? "" }] : []));
+const voiceSwap = voiceSwaps.length === 0 ? null : voiceSwaps;
+if (voiceSwap === null && (templates.length === 0 || from === undefined || to === undefined)) {
   console.error("usage: template-set.ts -- --template <name|id> [--template …] --from <text> --to <text> [--apply]");
+  console.error("   or: template-set.ts -- --voice <old voice> <new voice> [--apply]");
   process.exit(2);
 }
 
@@ -68,7 +73,27 @@ const db = fresh("hashigo.db");
 try {
   const now = new Date().toISOString();
   const changed = new Map<string, string>();
-  for (const key of templates) {
+  const fieldsChanged = new Map<string, string>();
+  if (voiceSwap !== null) {
+    const fields = db.prepare("SELECT template_id, id, name, options FROM template_fields WHERE type = 'speech'").all() as {
+      template_id: string;
+      id: string;
+      name: string;
+      options: string | null;
+    }[];
+    for (const f of fields) {
+      const options = JSON.parse(f.options ?? "{}") as Record<string, unknown>;
+      const swap = voiceSwap.find((v) => v.from === options["voice"]);
+      if (swap === undefined) continue;
+      const next = JSON.stringify({ ...options, voice: swap.to });
+      db.prepare("UPDATE template_fields SET options = ?, updated_at = ? WHERE template_id = ? AND id = ?").run(next, now, f.template_id, f.id);
+      fieldsChanged.set(`${f.template_id}|${f.id}`, next);
+      const tpl = (db.prepare("SELECT name FROM templates WHERE id = ?").get(f.template_id) as { name: string }).name;
+      console.log(`  ~ ${tpl}.${f.name}: ${swap.from} → ${swap.to}`);
+    }
+    if (fieldsChanged.size === 0) throw new Error("no speech field asks for those voices");
+  }
+  for (const key of voiceSwap === null ? templates : []) {
     const rows = db.prepare("SELECT id, name, content FROM templates WHERE id = ? OR name = ?").all(key, key) as {
       id: string;
       name: string;
@@ -76,9 +101,9 @@ try {
     }[];
     if (rows.length !== 1) throw new Error(`template ${key} matches ${rows.length} templates`);
     const row = rows[0]!;
-    const count = row.content.split(from).length - 1;
+    const count = row.content.split(from!).length - 1;
     if (count !== 1) throw new Error(`${row.name}: contains the text ${count} time(s), not once — nothing sent`);
-    const next = row.content.replace(from, to);
+    const next = row.content.replace(from!, to!);
     db.prepare("UPDATE templates SET content = ?, updated_at = ? WHERE id = ?").run(next, now, row.id);
     changed.set(row.id, next);
     console.log(`  ~ ${row.name} (${row.id}): ${from} → ${to}`);
@@ -86,6 +111,7 @@ try {
 
   const out = exportSync(db, now);
   const rows = (out.archive.templates ?? []).filter((t) => changed.has(t.id));
+  const fieldRows = out.archive.localFields.filter((f) => fieldsChanged.has(`${f.templateId}|${f.id}`));
   const payload: SyncPayload = {
     syncVersion: freshest.syncVersion,
     archive: {
@@ -94,13 +120,13 @@ try {
       createdAt: now,
       reviews: [],
       trackState: [],
-      localFields: [],
+      localFields: fieldRows,
       localCards: [],
       templates: rows,
       fieldValues: [],
       settings: [],
       cardState: [],
-      counts: { reviews: 0, trackState: 0, localFields: 0, localCards: 0, templates: rows.length, fieldValues: 0, settings: 0, cardState: 0 },
+      counts: { reviews: 0, trackState: 0, localFields: fieldRows.length, localCards: 0, templates: rows.length, fieldValues: 0, settings: 0, cardState: 0 },
     },
     cardFlags: [],
     deckFlags: [],
@@ -123,6 +149,12 @@ try {
       const got = (check.prepare("SELECT content FROM templates WHERE id = ?").get(t.id) as { content: string }).content;
       if (got !== t.content) problems.push(`${t.id}: another template changed`);
     }
+    for (const [key, options] of fieldsChanged) {
+      const [templateId, id] = key.split("|");
+      const got = (check.prepare("SELECT options FROM template_fields WHERE template_id = ? AND id = ?").get(templateId, id) as { options: string }).options;
+      if (got !== options) problems.push(`${key}: the new voice did not land`);
+    }
+    if (fieldsChanged.size > 0) console.log(`self-check: ${fieldsChanged.size} field(s) — ${problems.length === 0 ? "all landed" : "see below"}`);
     const cardsAfter = (check.prepare("SELECT count(*) AS n FROM cards").get() as { n: number }).n;
     if (cardsAfter !== cardsBefore) problems.push("the card count changed");
     console.log(`self-check: ${changed.size - problems.filter((p) => p.includes("did not land")).length} of ${changed.size} landed · other templates untouched: ${!problems.some((p) => p.includes("another"))}`);
@@ -135,7 +167,7 @@ try {
   }
 
   if (!apply) {
-    console.log(`DRY RUN — would send ${changed.size} template(s) from ${SLOT}. Add --apply to send.`);
+    console.log(`DRY RUN — would send ${changed.size} template(s), ${fieldsChanged.size} field(s) from ${SLOT}. Add --apply to send.`);
   } else {
     const response = await fetch(`${base}/sync/${SLOT}`, {
       method: "PUT",

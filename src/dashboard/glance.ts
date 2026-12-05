@@ -1,6 +1,7 @@
 import { queueCounts, reviewForecast } from "../scheduler/queue.js";
 import { liveTrack } from "../scheduler/predicates.js";
 import { readSessionSettings } from "../session/settings.js";
+import { planNow } from "../session/session.js";
 
 import type { SqliteHandle } from "../db/browser.js";
 
@@ -186,9 +187,8 @@ export interface GlanceOptions {
 }
 
 export function collectGlance(db: SqliteHandle, options: GlanceOptions = {}): Glance {
-  const today =
-    options.today ??
-    (db.prepare("SELECT date('now','localtime') AS d").get() as { d: string }).d;
+  // The plan's day, not the device clock: late night mode keeps yesterday until 06:00.
+  const today = options.today ?? planNow(db).slice(0, 10);
 
   const floor = shiftDate(today, -(WINDOW_DAYS + 1));
   const windowStart = shiftDate(today, -(WINDOW_DAYS - 1));

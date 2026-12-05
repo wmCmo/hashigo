@@ -296,10 +296,20 @@ export function newTracksStartedOn(
   return row?.n ?? 0;
 }
 
+/**
+ * THE PLAN'S "NOW" — the one answer to "what day is it" for every screen (2026-12-05). Late
+ * night mode (71) keeps yesterday's plan until 06:00, so the sidebar's due counts and the
+ * dashboard's "today" ask this instead of the device clock, and agree with the plan.
+ */
+export function planNow(db: SqliteHandle, realNow: string = nowInHostOffset()): string {
+  const kept = keptDay(readSetting(db, LATE_NIGHT_KEY), realNow);
+  return kept === null ? realNow : endOfDay(kept, realNow);
+}
+
 export function buildSession(db: SqliteHandle, options: SessionOptions = {}): ReviewSession {
   const realNow = options.now ?? nowInHostOffset();
   const kept = keptDay(readSetting(db, LATE_NIGHT_KEY), realNow);
-  const now = kept === null ? realNow : endOfDay(kept, realNow);
+  const now = planNow(db, realNow);
   const since = kept === null ? sinceForToday(readSetting(db, LATE_NIGHT_ENDED_KEY), localDate(now)) : null;
   const stored = readSessionSettings(db);
   const newLimit =
