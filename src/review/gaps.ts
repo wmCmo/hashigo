@@ -24,25 +24,6 @@ export interface Pronunciation {
   readonly accent: number;
 }
 
-/**
- * A word's reading from its stored furigana generation, `禁(きん)じ得(え)ない` → きんじえない.
- * Used ONCE, 2026-12-05, to fill 読み on the 3,294 cards that never had one (decision 78's
- * follow-up) — the clip reads 読み alone; Zach: "isn't it easier to just fill the reading
- * field instead of letting that read two fields". Null unless the result is kana.
- */
-export function furiganaReading(db: SqliteHandle, word: string): string | null {
-  const stored = resolveDescriptorText(db, { kind: "furigana", text: word, lang: null, voice: null, options: {} });
-  if (stored === null) return null;
-  // Two shapes: a reading per kanji run, 禁(きん)じ得(え)ない and けが人(にん), or one for the
-  // whole word, 一握り(ひとにぎり). Per-run first: けが人(にん) is けがにん, not にん.
-  const clean = (text: string): string => text.replace(/[〜~～…・、。\s]/g, "");
-  const perRun = clean(stored.replace(/[\p{Script=Han}々〆ヶ]+\(([^()]*)\)/gu, "$1"));
-  if (perRun !== "" && isKana(perRun)) return perRun;
-  const whole = /^(.+)\(([^()]+)\)$/.exec(stored.trim());
-  const reading = whole !== null && clean(whole[1]!) === clean(word) ? clean(whole[2]!) : "";
-  return reading !== "" && isKana(reading) ? reading : null;
-}
-
 export function wordPronunciation(
   db: SqliteHandle,
   cardId: string,

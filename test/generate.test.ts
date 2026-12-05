@@ -41,7 +41,6 @@ import {
 } from "../src/generate/index.js";
 import { accentOfLabel } from "../src/accent/speech.js";
 import { wordPronunciation } from "../src/review/index.js";
-import { furiganaReading } from "../src/review/gaps.js";
 import { GENERATOR_FIELD_TYPES, FIELD_TYPE_BLOB_KIND } from "../src/schema/index.js";
 import { orderSides, resolveCard, type TemplateInput } from "../src/template/index.js";
 import { memoryDocument, renderResolvedCard, renderSides, serialise } from "../src/render/index.js";
@@ -1229,35 +1228,6 @@ describe("a word clip's reading and accent", () => {
     const db = wordDb();
     expect(wordPronunciation(db, "suzuran", "すずらん")).toEqual({ waiting: false, pronounce: { reading: "すずらん", accent: 0 } });
     expect(wordPronunciation(db, "maku", "まく")).toEqual({ waiting: false });
-  });
-
-  it("reads a word's reading out of its stored furigana — the 読み fill of 2026-12-05", () => {
-    const db = wordDb();
-    const furigana = (word: string, text: string): void => {
-      storeDescriptorText(db, { kind: "furigana", text: word, lang: null, voice: null, options: {} }, text);
-    };
-    const card = (id: string, name: string, kata: string): void => {
-      db.prepare("INSERT INTO cards (id, deck_id, template_id, name, updated_at) VALUES (?, 'd', 'tango', ?, '2026-01-01T00:00:00.000Z')").run(id, name);
-      db.prepare("INSERT INTO card_field_values (card_id, field_id, value) VALUES (?, 'name', ?)").run(id, name);
-      db.prepare("INSERT INTO card_field_values (card_id, field_id, value) VALUES (?, 'kata', ?)").run(id, kata);
-    };
-    card("bunshou", "分掌", "平板");
-    furigana("分掌", "分掌(ぶんしょう)");
-    expect(furiganaReading(db, "分掌")).toBe("ぶんしょう");
-    // The clip itself reads 読み only: no 読み, no clip (the fill wrote 読み instead).
-    expect(wordPronunciation(db, "bunshou", "分掌")).toEqual({ waiting: true });
-    card("kinji", "禁じ得ない", "");
-    furigana("禁じ得ない", "禁(きん)じ得(え)ない");
-    expect(furiganaReading(db, "禁じ得ない")).toBe("きんじえない");
-    card("hitonigiri", "一握り", "");
-    furigana("一握り", "一握り(ひとにぎり)");
-    expect(furiganaReading(db, "一握り")).toBe("ひとにぎり");
-    card("warau", "嗤う", "");
-    furigana("嗤う", "嗤(嗤)う");
-    expect(furiganaReading(db, "嗤う")).toBe(null);
-    card("keganin", "けが人", "");
-    furigana("けが人", "けが人(にん)");
-    expect(furiganaReading(db, "けが人")).toBe("けがにん");
   });
 
   it("leaves every other clip alone: a sentence, a template with no 型", () => {

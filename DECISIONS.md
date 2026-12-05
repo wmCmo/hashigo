@@ -1086,6 +1086,10 @@ words, the reason, and the measurement that settled it.
       508 differences are deliberate labels (器（うつわ）, めす（雌）, はたち (as in 20 years old))
       or field markup that doesn't belong in a title (cloze `{{…}}`, `[[links]]`). The real
       defect was the duplicate check reading titles only; it now also matches the word field.
+    * **Cleanups.** `stampNow` is `nowInHostOffset`; the queue uses the shared `isNewTrack`
+      predicate instead of writing it twice; `furiganaReading` (used once, for the 読み fill)
+      is gone. Kept on purpose: the exam target parsed in both `queue.ts` and `settings.ts`
+      (one reading the other would loop session → scheduler → session).
 
 ## Ratified 2026-08-22 — small calls an agent had made without authority
 

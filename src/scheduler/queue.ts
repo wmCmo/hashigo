@@ -1,6 +1,6 @@
 import type { SqliteHandle } from "../db/browser.js";
 
-import { dueAfter, dueBefore, dueOnOrBefore, liveTrack } from "./predicates.js";
+import { dueAfter, dueBefore, dueOnOrBefore, isNewTrack, liveTrack } from "./predicates.js";
 import { localDate, localDayNumber } from "./day.js";
 import { dailyOrderKey } from "./schedule.js";
 import { nowInHostOffset } from "./tracks.js";
@@ -303,7 +303,7 @@ export function newTracks(db: SqliteHandle, options: QueueOptions = {}): QueuedT
   const kind = kindFilter(options);
   const silent = silentFilter(options);
   const sql =
-    `${COLUMNS} WHERE ${LIVE} AND t.due_at IS NULL AND t.reps = 0` +
+    `${COLUMNS} WHERE ${LIVE} AND ${isNewTrack()}` +
     `${deck.sql}${kind.sql}${silent.sql} ORDER BY t.id`;
   const rows = db
     .prepare(sql)
@@ -338,7 +338,7 @@ SELECT sum(CASE WHEN t.dormant = 0 AND t.due_at IS NOT NULL
                  AND ${dueOnOrBefore()} THEN 1 ELSE 0 END)   AS due,
        sum(CASE WHEN t.dormant = 0 AND t.due_at IS NOT NULL
                  AND ${dueBefore()} THEN 1 ELSE 0 END)   AS overdue,
-       sum(CASE WHEN t.dormant = 0 AND t.due_at IS NULL AND t.reps = 0
+       sum(CASE WHEN t.dormant = 0 AND ${isNewTrack()}
                 THEN 1 ELSE 0 END)                                     AS fresh,
        sum(CASE WHEN t.dormant = 0 AND t.due_at IS NOT NULL
                  AND ${dueAfter()} THEN 1 ELSE 0 END)   AS scheduled,

@@ -1,11 +1,10 @@
-import { formatInstant } from "../scheduler/day.js";
+import { nowInHostOffset } from "../scheduler/tracks.js";
 
 export const LATE_NIGHT_KEY = "session.late-night";
 export const LATE_NIGHT_ENDED_KEY = "session.late-night-ended";
 
-export function stampNow(at: Date = new Date()): string {
-  return formatInstant(at.getTime(), -at.getTimezoneOffset());
-}
+/** "Now" in this device's offset — the same instant format the scheduler stamps grades with. */
+export const stampNow = nowInHostOffset;
 
 export function sinceForToday(ended: string | null | undefined, today: string): string | null {
   if (ended === null || ended === undefined || ended.length < 10) return null;
