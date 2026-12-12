@@ -451,7 +451,10 @@ async function showCardAt(): Promise<void> {
     }
     if (!revealed) reveal();
   });
-  deckLine.replaceChildren(document.createTextNode(reply.deckPath));
+  const path = document.createElement("span");
+  path.className = "deck-path";
+  path.textContent = reply.deckPath;
+  deckLine.replaceChildren(path);
   if (previewing !== null) {
     const chip = tag("preview · not graded", "reasktag", "eye");
     chip.setAttribute("role", "button");
