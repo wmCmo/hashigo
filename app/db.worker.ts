@@ -46,6 +46,7 @@ import { directionForTrackKind } from "../src/cards/index.js";
 import { ACCENT_FIELD_TYPE, READING_FIELD, cardGaps, prepareCard, readingSwitch, wordPronunciation } from "../src/review/index.js";
 import {
   buildSession,
+  modeCounts,
   planNow,
   readSessionSettings,
   upcomingCardIds,
@@ -1461,17 +1462,7 @@ function focus(request: FocusRequest): void {
 function focusCounts(request: FocusCountsRequest): void {
   const db = requireCards();
   const scope = request.deckId === null ? {} : { deckId: request.deckId };
-  const count = (mode: ListenMode) => {
-    const p = buildSession(db, { ...scope, ...modeOptions(mode) }).progress();
-    return { due: p.dueCount, fresh: p.newCount };
-  };
-  post({
-    kind: "focusCounts",
-    id: request.id,
-    all: count("all"),
-    commute: count("commute"),
-    silent: count("silent"),
-  });
+  post({ kind: "focusCounts", id: request.id, ...modeCounts(db, scope) });
 }
 
 function syncMerge(request: SyncMergeRequest): void {

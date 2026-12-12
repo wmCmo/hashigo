@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { MEMORY, openDatabase, type Db } from "../src/db/index.js";
 import { audibleTemplateIds, templateSpeaks } from "../src/scheduler/index.js";
-import { buildSession, newTracksStartedOn } from "../src/session/index.js";
+import { buildSession, modeCounts, newTracksStartedOn } from "../src/session/index.js";
 
 describe("templateSpeaks", () => {
   it("finds a speech field however the token is spaced", () => {
@@ -112,6 +112,15 @@ describe("a focus serves part of today's plan — decision 75", () => {
       // would serve, never a card the whole plan did not pick.
       expect(ids({ audible: true }).sort()).toEqual(whole.filter((id) => !quiet(id)).sort());
       expect(ids({ deckId: "b", audible: true }).sort()).toEqual(whole.filter((id) => inB(id) && !quiet(id)).sort());
+      // The one-pass counts the switch shows agree with the three builds they replace.
+      for (const scope of [{}, { deckId: "b" }]) {
+        const counted = modeCounts(db as never, { now: NOW, ...scope });
+        const built = (mode: Record<string, unknown>) => {
+          const p = buildSession(db as never, { now: NOW, ...scope, ...mode }).progress();
+          return { due: p.dueCount, fresh: p.newCount };
+        };
+        expect(counted).toEqual({ all: built({}), commute: built({ audible: true }), silent: built({ silent: true }) });
+      }
     } finally {
       db.close();
     }

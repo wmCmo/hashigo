@@ -680,9 +680,11 @@ body {
 }
 .focuschip[hidden] { display: none; }
 
-/* Decision 80's switch: All · Commute · Silent. Three equal thumb-sized segments
-   across the top of the card, the chosen one filled indigo (not green: green is
-   the grade). */
+/* Decision 80's switch: All · Commute · Silent. Three EQUAL segments (flex-basis 0),
+   icon + label on the first line and the count small underneath, so a three-digit
+   count never squeezes the padding (Zach, 2026-12-12, on a ~390px phone: "the number
+   makes all the padding all weird"). The chosen one is filled indigo, never green:
+   green is the grade. */
 .listenmodes {
   display: flex;
   gap: var(--space-1);
@@ -694,29 +696,59 @@ body {
   align-items: center;
   background: var(--sunk);
   border: 1px solid transparent;
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-lg);
   color: var(--ink);
   cursor: pointer;
-  display: inline-flex;
+  display: flex;
   flex: 1 1 0;
+  flex-direction: column;
   font: inherit;
-  font-size: var(--fs-caption);
+  font-size: var(--fs-small);
   font-weight: 600;
-  gap: var(--space-1);
   justify-content: center;
-  min-height: 44px;
+  line-height: 1.2;
+  min-height: 52px;
   min-width: 0;
-  padding: 0 var(--space-2);
+  padding: var(--space-1) var(--space-1);
+  transition: background-color 120ms, color 120ms;
+}
+.listenmode-label {
+  align-items: center;
+  display: inline-flex;
+  max-width: 100%;
   white-space: nowrap;
+}
+.listenmode-n {
+  font-size: var(--fs-chip);
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+  min-height: 1.2em;
+  opacity: 0.75;
 }
 .listenmode[aria-pressed="true"] {
   background: var(--indigo);
   border-color: var(--indigo);
   color: var(--card);
 }
-.listenmode-n {
-  font-variant-numeric: tabular-nums;
-  font-weight: 400;
+
+/* Between a tap and the new plan's first card: a card-shaped skeleton that breathes,
+   so the tap shows at once and nothing from the old plan can be answered. */
+.review[data-switching] .cardhost > *,
+.review[data-switching] .hint,
+.review[data-switching] .deck {
+  visibility: hidden;
+}
+.review[data-switching] .cardhost {
+  animation: listen-skeleton 1s ease-in-out infinite alternate;
+  min-height: 240px;
+}
+.review[data-switching] #progress { opacity: 0.4; }
+@keyframes listen-skeleton {
+  from { opacity: 1; }
+  to { opacity: 0.45; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .review[data-switching] .cardhost { animation: none; opacity: 0.6; }
 }
 .focuschip:not([hidden]) + #progress { margin-left: var(--space-2); }
 

@@ -36,6 +36,7 @@ export function isFocused(): boolean {
 const chip = el<HTMLButtonElement>("focuschip");
 const clear = el<HTMLButtonElement>("focusclear");
 const modes = el("listenmodes");
+const review = el("review");
 
 const MODES: readonly { mode: ListenMode; text: string; glyph: IconName; title: string }[] = [
   { mode: "all", text: "All", glyph: "cards", title: "every card in today's plan" },
@@ -60,38 +61,79 @@ function paintChip(): void {
   chip.title = "back to every deck";
 }
 
-function paintModes(counts: Record<ListenMode, FocusCount> | null): void {
+type ModeCounts = Record<ListenMode, FocusCount>;
+
+// The last counts, kept across repaints: switching mode doesn't change them, and
+// blanking them while a fresh count runs made the switch jump.
+let lastCounts: ModeCounts | null = null;
+// The mode a tap asked for, painted before the worker has rebuilt anything.
+let shown: ListenMode = "all";
+let switching: Promise<void> | null = null;
+let wanted: ListenMode | null = null;
+
+function paintModes(): void {
   modes.replaceChildren(
     ...MODES.map(({ mode, text, glyph, title }) => {
       const button = document.createElement("button");
       button.type = "button";
       button.className = "listenmode";
-      button.setAttribute("aria-pressed", String(current.mode === mode));
-      const count = counts?.[mode];
-      const n = count === undefined ? null : count.due + count.fresh;
+      button.setAttribute("aria-pressed", String(shown === mode));
       const label = document.createElement("span");
+      label.className = "listenmode-label";
       label.textContent = text;
-      button.appendChild(label);
-      if (n !== null) {
-        const num = document.createElement("span");
-        num.className = "listenmode-n";
-        num.textContent = n.toLocaleString();
-        button.appendChild(num);
-      }
-      prependIcon(button, glyph);
+      prependIcon(label, glyph);
+      const count = lastCounts?.[mode];
+      const num = document.createElement("span");
+      num.className = "listenmode-n";
+      num.textContent = count === undefined ? "" : (count.due + count.fresh).toLocaleString();
+      button.append(label, num);
       button.title = count === undefined ? title : `${title} — ${count.due} due, ${count.fresh} new`;
-      button.addEventListener("click", () => {
-        if (current.mode === mode) return;
-        void startFocus(current.deckId, current.deckName, mode);
-      });
+      button.addEventListener("click", () => chooseMode(mode));
       return button;
     }),
   );
 }
 
+/** A tap: the pill and a skeleton change NOW; the plan follows. */
+function chooseMode(mode: ListenMode): void {
+  if (shown === mode) return;
+  shown = mode;
+  paintModes();
+  review.setAttribute("data-switching", "");
+  wanted = mode;
+  if (switching !== null) return; // the running switch picks up the latest tap
+  switching = (async () => {
+    try {
+      // Two frames: let the highlight and skeleton reach the screen before the worker
+      // starts rebuilding the plan.
+      await new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+      while (wanted !== null && wanted !== current.mode) {
+        const next = wanted;
+        await startFocus(current.deckId, current.deckName, next);
+      }
+    } finally {
+      wanted = null;
+      switching = null;
+      review.removeAttribute("data-switching");
+      if (shown !== current.mode) {
+        shown = current.mode; // the switch failed: show the mode actually in force
+        paintModes();
+      }
+    }
+  })();
+}
+
+let countTimer: number | undefined;
+
+/** Counts are the slow part; ask for them once the card is up and the clip has had its turn. */
+function refreshCountsSoon(delay = 1500): void {
+  window.clearTimeout(countTimer);
+  countTimer = window.setTimeout(() => void refreshModeCounts(), delay);
+}
+
 export async function refreshModeCounts(): Promise<void> {
-  const counts = await ask<"focusCounts">({ kind: "focusCounts", deckId: current.deckId });
-  paintModes(counts);
+  lastCounts = await ask<"focusCounts">({ kind: "focusCounts", deckId: current.deckId });
+  paintModes();
 }
 
 export async function startFocus(
@@ -99,16 +141,20 @@ export async function startFocus(
   deckName: string | null,
   mode: ListenMode,
 ): Promise<void> {
+  const scopeChanged = deckId !== current.deckId;
   const reply = await ask<"focus">({ kind: "focus", deckId, mode });
   current = { deckId, deckName: deckId === null ? null : deckName, mode };
+  shown = mode;
   storeMode(mode);
   paintChip();
-  paintModes(null);
+  if (scopeChanged) lastCounts = null;
+  paintModes();
   document.body.setAttribute("data-view", "review");
   await shell().restartReview();
+  review.removeAttribute("data-switching");
   const scope = focusLabel(current.deckName, current.mode) ?? "everything";
   say(`${scope}: ${reply.dueCount} due, ${reply.newCount} new`);
-  void refreshModeCounts();
+  refreshCountsSoon();
 }
 
 /** At boot, before the first card: put back the mode this device was last in. */
@@ -123,9 +169,10 @@ export async function restoreMode(): Promise<void> {
     await ask<"focus">({ kind: "focus", deckId: null, mode: stored });
     current = { deckId: null, deckName: null, mode: stored };
   }
+  shown = current.mode;
   paintChip();
-  paintModes(null);
-  void refreshModeCounts();
+  paintModes();
+  refreshCountsSoon();
 }
 
 export async function paintDeckReview(
@@ -154,4 +201,4 @@ export async function paintDeckReview(
 chip.addEventListener("click", () => void startFocus(null, null, current.mode));
 clear.addEventListener("click", () => void startFocus(null, null, "all"));
 paintChip();
-paintModes(null);
+paintModes();

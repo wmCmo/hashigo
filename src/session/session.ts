@@ -353,6 +353,43 @@ export function buildSession(db: SqliteHandle, options: SessionOptions = {}): Re
   return new ReviewSession(db, plan, localDate(now), kept !== null, since);
 }
 
+export interface ModeCount {
+  readonly due: number;
+  readonly fresh: number;
+}
+
+/**
+ * All · Commute · Silent counts in ONE pass (decision 80): the plan once, the silent set
+ * once, and the rest is membership. Three separate builds cost three times as much and,
+ * on a phone, held up the next card behind them.
+ */
+export function modeCounts(
+  db: SqliteHandle,
+  options: { readonly deckId?: string; readonly now?: string } = {},
+): { readonly all: ModeCount; readonly commute: ModeCount; readonly silent: ModeCount } {
+  const realNow = options.now ?? nowInHostOffset();
+  const plan = buildSession(db, {
+    now: realNow,
+    ...(options.deckId === undefined ? {} : { deckId: options.deckId }),
+  }).planned();
+  const quiet = focusTrackIds(db, { silent: true }, { now: planNow(db, realNow) });
+  const tally = (keep: (item: SessionItem) => boolean): ModeCount => {
+    let due = 0;
+    let fresh = 0;
+    for (const item of plan) {
+      if (!keep(item)) continue;
+      if (item.origin === "due") due++;
+      else fresh++;
+    }
+    return { due, fresh };
+  };
+  return {
+    all: tally(() => true),
+    commute: tally((item) => !quiet.has(item.trackId)),
+    silent: tally((item) => quiet.has(item.trackId)),
+  };
+}
+
 /** The tracks a deck or silent focus covers: the same filters the queue applies, unlimited. */
 function focusTrackIds(
   db: SqliteHandle,
