@@ -1091,6 +1091,14 @@ words, the reason, and the measurement that settled it.
       is gone. Kept on purpose: the exam target parsed in both `queue.ts` and `settings.ts`
       (one reading the other would loop session → scheduler → session).
 
+80. **Three review modes: All · Commute · Silent.** 2026-12-12. Zach records the silent-only
+    cards for YouTube and reviews the rest on the train, so the plan splits three ways: *"it's
+    either one of these modes … everything, or no silent cards, or silent cards."* A switch at
+    the top of the review screen shows each mode's count and the device remembers the last
+    one. Commute is the exact complement of Silent over the same plan (decision 75): it never
+    picks a card the whole plan didn't, and skipped cards stay due, untouched. A sync replan
+    keeps the mode, so a merge on the train can't quietly put the silent cards back.
+
 ## Ratified 2026-08-22 — small calls an agent had made without authority
 
 `OVERNIGHT.md` §4 (in `notes/archive/`) listed ten; five were settled by later

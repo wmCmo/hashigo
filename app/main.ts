@@ -29,7 +29,7 @@ import { newCardFrom, setReviewCard } from "./found-in.js";
 import { fillAccents } from "./accent-helper.js";
 import { watchForUpdates } from "./update-check.js";
 import { localDate, shouldStartNewDay } from "./new-day.js";
-import { isFocused } from "./focus.js";
+import { isFocused, restoreMode } from "./focus.js";
 import { keptDay, LATE_NIGHT_ENDED_KEY, LATE_NIGHT_KEY, stampNow } from "../src/session/late-night.js";
 import {
   closeSidebar,
@@ -1962,6 +1962,7 @@ async function boot(): Promise<void> {
     bootView.hidden = true;
     reviewView.hidden = false;
     if (railStanding.matches) fillSidebar();
+    await restoreMode();
     await showSessionCard();
     await openGalleryFromUrl();
     pushAfterBoot();

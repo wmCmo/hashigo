@@ -60,6 +60,11 @@ describe("a silent session", () => {
           .sort();
       expect(ids(false)).toEqual(["attached", "inline", "kanji", "plain", "word"]);
       expect(ids(true)).toEqual(["kanji", "plain"]);
+      const commute = buildSession(db as never, { audible: true, newLimit: 50 })
+        .planned()
+        .map((item) => item.cardId)
+        .sort();
+      expect(commute).toEqual(["attached", "inline", "word"]);
     } finally {
       db.close();
     }
@@ -103,6 +108,10 @@ describe("a focus serves part of today's plan — decision 75", () => {
       expect(ids({ silent: true }).sort()).toEqual(whole.filter(quiet).sort());
       expect(ids({ deckId: "b" }).sort()).toEqual(whole.filter(inB).sort());
       expect(ids({ deckId: "b", silent: true }).sort()).toEqual(whole.filter((id) => inB(id) && quiet(id)).sort());
+      // Commute mode (decision 80) is the rest of the same plan: never a card silent
+      // would serve, never a card the whole plan did not pick.
+      expect(ids({ audible: true }).sort()).toEqual(whole.filter((id) => !quiet(id)).sort());
+      expect(ids({ deckId: "b", audible: true }).sort()).toEqual(whole.filter((id) => inB(id) && !quiet(id)).sort());
     } finally {
       db.close();
     }

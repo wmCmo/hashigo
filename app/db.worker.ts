@@ -152,6 +152,7 @@ import type {
   SyncMergeRequest,
   ReplanRequest,
   FocusRequest,
+  ListenMode,
   FocusCountsRequest,
   SyncDeltaRequest,
   LogLevel,
@@ -1427,16 +1428,25 @@ function replan(request: ReplanRequest): void {
   if (answers.length > 0) {
     throw new Error("refusing to replan a session that has already been graded");
   }
-  session = buildSession(db);
+  session = buildSession(db, focusOptions);
   post({ kind: "replan", id: request.id, planned: session.progress().planned });
+}
+
+// The focus a replan keeps: a sync that merges reviews mid-commute must not quietly
+// put the silent cards back (decision 80).
+let focusOptions: { readonly deckId?: string; readonly silent?: boolean; readonly audible?: boolean } = {};
+
+function modeOptions(mode: ListenMode): { readonly silent?: boolean; readonly audible?: boolean } {
+  return mode === "silent" ? { silent: true } : mode === "commute" ? { audible: true } : {};
 }
 
 function focus(request: FocusRequest): void {
   const db = requireCards();
-  session = buildSession(db, {
+  focusOptions = {
     ...(request.deckId === null ? {} : { deckId: request.deckId }),
-    silent: request.silent,
-  });
+    ...modeOptions(request.mode),
+  };
+  session = buildSession(db, focusOptions);
   answers = [];
   const progress = session.progress();
   post({
@@ -1451,11 +1461,17 @@ function focus(request: FocusRequest): void {
 function focusCounts(request: FocusCountsRequest): void {
   const db = requireCards();
   const scope = request.deckId === null ? {} : { deckId: request.deckId };
-  const count = (silent: boolean) => {
-    const p = buildSession(db, { ...scope, silent }).progress();
+  const count = (mode: ListenMode) => {
+    const p = buildSession(db, { ...scope, ...modeOptions(mode) }).progress();
     return { due: p.dueCount, fresh: p.newCount };
   };
-  post({ kind: "focusCounts", id: request.id, all: count(false), silent: count(true) });
+  post({
+    kind: "focusCounts",
+    id: request.id,
+    all: count("all"),
+    commute: count("commute"),
+    silent: count("silent"),
+  });
 }
 
 function syncMerge(request: SyncMergeRequest): void {

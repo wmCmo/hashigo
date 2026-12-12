@@ -454,11 +454,14 @@ export interface ReplannedMessage {
   readonly planned: number;
 }
 
+/** Decision 80: everything, everything with sound (on the train), or silent only. */
+export type ListenMode = "all" | "commute" | "silent";
+
 export interface FocusRequest {
   readonly kind: "focus";
   readonly id: number;
   readonly deckId: string | null;
-  readonly silent: boolean;
+  readonly mode: ListenMode;
 }
 
 export interface FocusedMessage {
@@ -484,6 +487,7 @@ export interface FocusCountsMessage {
   readonly kind: "focusCounts";
   readonly id: number;
   readonly all: FocusCount;
+  readonly commute: FocusCount;
   readonly silent: FocusCount;
 }
 

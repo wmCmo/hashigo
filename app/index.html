@@ -185,6 +185,10 @@
       </header>
 
       <main>
+        <!-- Decision 80, Zach 2026-12-12: silent-only cards are for his recorded
+             sessions, the rest for the train. One switch, three plans, each with
+             its count; the device remembers the last one. -->
+        <div id="listenmodes" class="listenmodes" role="group" aria-label="which cards to review"></div>
         <div id="deck" class="deck"></div>
         <!-- `src/render`'s output is appended here, untouched. Every class inside
              comes from that module; style.css targets those names. -->

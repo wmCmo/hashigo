@@ -34,6 +34,8 @@ export interface SessionOptions {
   readonly includeSubdecks?: boolean;
   readonly kinds?: readonly string[];
   readonly silent?: boolean;
+  /** Commute mode: every card in the plan EXCEPT the silent-only ones (decision 80). */
+  readonly audible?: boolean;
 }
 
 export interface SessionItem {
@@ -333,7 +335,14 @@ export function buildSession(db: SqliteHandle, options: SessionOptions = {}): Re
 
   const focused = options.deckId !== undefined || options.silent === true;
   const covered = focused ? focusTrackIds(db, options, shared) : null;
-  const inFocus = (item: SessionItem): boolean => covered === null || covered.has(item.trackId);
+  // Commute mode is the complement of silent mode over the same plan: the silent set is
+  // computed the way silent mode computes it, and taken out (decision 80).
+  const muted =
+    options.audible === true && options.silent !== true
+      ? focusTrackIds(db, { silent: true }, shared)
+      : null;
+  const inFocus = (item: SessionItem): boolean =>
+    (covered === null || covered.has(item.trackId)) && (muted === null || !muted.has(item.trackId));
 
   const plan = interleaveTracks(
     due.filter(inFocus),
