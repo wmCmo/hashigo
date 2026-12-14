@@ -6,7 +6,6 @@ import {
 } from "../backup/index.js";
 import type { SqliteHandle } from "../db/browser.js";
 import { retiredHashes, writeRetired } from "../blobs/retire.js";
-import { applyMoves, MOVED_KEY, parseMoves, readMoves, uniteMoves } from "./moves.js";
 
 export const SYNC_VERSION = 3;
 
@@ -19,6 +18,8 @@ export interface CardFlags {
   readonly updatedAt: string;
   readonly voice?: string;
   readonly templateId?: string;
+  /** The card's deck (decision 76). Taken from a newer clock when the payload has `decksCarried`. */
+  readonly deckId?: string;
 }
 
 export interface DeckFlags {
@@ -35,6 +36,7 @@ export interface SyncPayload {
   readonly deckFlags?: readonly DeckFlags[];
   readonly voicesCarried?: true;
   readonly templatesCarried?: true;
+  readonly decksCarried?: true;
   readonly retiredClips?: readonly string[];
 }
 
@@ -53,12 +55,12 @@ export interface MergeReport {
   readonly deckFlagsTaken: number;
   readonly clipsRetired: number;
   readonly cardTemplatesTaken: number;
-  /** Cards put in another deck by `cards.moved` (decision 76). */
+  /** Cards put in another deck by a newer card flag (decision 76). */
   readonly cardsMoved: number;
 }
 
 const SELECT_CARD_FLAGS = `
-SELECT id AS card_id, archived, pinned, updated_at, voice, template_id
+SELECT id AS card_id, archived, pinned, updated_at, voice, template_id, deck_id
   FROM cards
  ORDER BY id`;
 
@@ -176,6 +178,7 @@ export function exportSync(db: SqliteHandle, createdAt: string): SyncPayload {
       ...(r["template_id"] === null || r["template_id"] === undefined
         ? {}
         : { templateId: String(r["template_id"]) }),
+      deckId: String(r["deck_id"]),
     }),
   );
   const deckFlags = (db.prepare(SELECT_DECK_FLAGS).all() as Record<string, unknown>[]).map(
@@ -193,6 +196,7 @@ export function exportSync(db: SqliteHandle, createdAt: string): SyncPayload {
     deckFlags,
     voicesCarried: true,
     templatesCarried: true,
+    decksCarried: true,
     retiredClips: retiredHashes(db),
   };
 }
@@ -250,10 +254,12 @@ export function mergeSync(db: SqliteHandle, remote: SyncPayload): MergeReport {
 
   const localFlags = new Map<string, string>();
   const localTemplate = new Map<string, string | null>();
+  const localDeck = new Map<string, string>();
   const localCardState = new Map<string, { archived: number; pinned: number; updatedAt: string }>();
   for (const r of db.prepare(SELECT_CARD_FLAGS).all() as Record<string, unknown>[]) {
     localFlags.set(String(r["card_id"]), String(r["updated_at"]));
     localTemplate.set(String(r["card_id"]), r["template_id"] === null ? null : String(r["template_id"]));
+    localDeck.set(String(r["card_id"]), String(r["deck_id"]));
     localCardState.set(String(r["card_id"]), {
       archived: Number(r["archived"]),
       pinned: Number(r["pinned"]),
@@ -273,10 +279,7 @@ export function mergeSync(db: SqliteHandle, remote: SyncPayload): MergeReport {
     keptValues.push({ cardId: incoming.cardId, fieldId: incoming.fieldId, value: held.value });
   }
 
-  const movesBefore = readMoves(db);
   const applied = applyLocalArchive(db, remote.archive);
-  const movesIn = parseMoves(remote.archive.settings.find((setting) => setting.key === MOVED_KEY)?.value);
-  const cardsMoved = applyMoves(db, uniteMoves(movesBefore, movesIn));
 
   const restoreValue = db.prepare(RESTORE_VALUE);
   for (const kept of keptValues) restoreValue.run(kept.value, kept.cardId, kept.fieldId);
@@ -426,6 +429,24 @@ export function mergeSync(db: SqliteHandle, remote: SyncPayload): MergeReport {
       if (ours !== null && !isNewer(incoming.updatedAt, localClock)) continue;
       setTemplate.run(theirs, incoming.cardId);
       cardTemplatesTaken += 1;
+    }
+  }
+
+  // A card's deck rides on its flag row, last writer wins by the card's clock (decision 76).
+  // Only from a payload that says it carries decks: an older build's rows have none.
+  let cardsMoved = 0;
+  if (remote.decksCarried === true) {
+    const deckExists = db.prepare("SELECT 1 FROM decks WHERE id = ? LIMIT 1");
+    const setDeck = db.prepare("UPDATE cards SET deck_id = ? WHERE id = ?");
+    for (const incoming of remote.cardFlags) {
+      const theirs = incoming.deckId;
+      if (theirs === undefined) continue;
+      const ours = localDeck.get(incoming.cardId);
+      if (ours === undefined || ours === theirs) continue;
+      if (!isNewer(incoming.updatedAt, localFlags.get(incoming.cardId) as string)) continue;
+      if (deckExists.get(theirs) === undefined) continue;
+      setDeck.run(theirs, incoming.cardId);
+      cardsMoved += 1;
     }
   }
 

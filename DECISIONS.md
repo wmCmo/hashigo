@@ -1022,11 +1022,13 @@ words, the reason, and the measurement that settled it.
     the 単語 template (Reading, the drawing canvas and `Reference` for the chain, 74), as
     頭脳明晰 already did there; plain compounds (懐中電灯, 自己紹介, 国際電話, 都道府県, 行楽日和,
     社交辞令) stay in 単語. Until then a card's deck was fixed at birth: a merge inserts
-    unknown cards and leaves known ones alone, and the app had no move. Moves travel in one
-    synced setting, `cards.moved` (`{cardId: {deck, at}}`, `src/sync/moves.ts`), united entry
-    by entry by `at` on every merge because settings merge last-merged-wins, then applied.
-    Not a field on each card's sync record: that would change every card's sent-hash and
-    make each device resend its whole collection once. `scripts/sync-set.ts --move`.
+    unknown cards and leaves known ones alone, and the app had no move. A card's deck now rides
+    on its own flag row (`deckId`, payloads marked `decksCarried`), last writer wins by the
+    card's clock, like its template. First it travelled in a separate synced setting,
+    `cards.moved`, to spare each device a one-time full resend (a new field changes every
+    card's sent-hash, ~5–6 MB each). 2026-12-14, Zach: *"if it's tidier and we have to sync
+    only once, then it's fine"*. The 31 moves were on every live device before the switch;
+    the old setting stays in their settings, unread. `scripts/sync-set.ts --move`.
 
 77. **"Preview" is the review screen, not grading; the card window is "view".** 2026-12-04.
     Zach: *"right now the preview is not preview, it's actually viewing the card — preview

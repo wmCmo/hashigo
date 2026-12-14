@@ -360,43 +360,60 @@ describe("an imported card's template travels (decision 66)", () => {
   });
 });
 
-describe("card deck moves travel in `cards.moved` — decision 76", () => {
-  const slot = (moves: Record<string, { deck: string; at: string }>, from: Db): SyncPayload => {
-    const base = exportSync(from, NOW);
-    return { ...base, archive: { ...base.archive, settings: [{ key: "cards.moved", value: JSON.stringify(moves) }], counts: { ...base.archive.counts, settings: 1 } } };
-  };
+describe("a card's deck rides on its flag row — decision 76", () => {
   const deckOf = (db: Db, id: string) => (db.prepare("SELECT deck_id FROM cards WHERE id = ?").get(id) as { deck_id: string }).deck_id;
+  const move = (db: Db, id: string, deck: string, at: string) =>
+    db.prepare("UPDATE cards SET deck_id = ?, updated_at = ? WHERE id = ?").run(deck, at, id);
 
-  it("moves an existing card, and an older copy of the map can't move it back", () => {
+  it("a move under a newer clock wins; an older device's copy can't move it back", () => {
     const laptop = device();
     const phone = device();
-    const report = mergeSync(phone, slot({ imp0001: { deck: "n", at: NOW } }, laptop));
+    move(laptop, "imp0001", "n", LATER);
+    const report = mergeSync(phone, exportSync(laptop, LATER));
     expect(report.cardsMoved).toBe(1);
     expect(deckOf(phone, "imp0001")).toBe("n");
-    // A device that has not seen the move sends its settings (an empty map) afterwards.
-    mergeSync(phone, slot({}, laptop));
+    // A device that hasn't seen the move sends its old deck under the old clock.
+    expect(mergeSync(phone, exportSync(device(), NOW)).cardsMoved).toBe(0);
     expect(deckOf(phone, "imp0001")).toBe("n");
-    // An older entry for the same card loses; a later one wins.
-    mergeSync(phone, slot({ imp0001: { deck: "d", at: "2026-11-01T00:00:00.000Z" } }, laptop));
-    expect(deckOf(phone, "imp0001")).toBe("n");
-    mergeSync(phone, slot({ imp0001: { deck: "d", at: LATER } }, laptop));
-    expect(deckOf(phone, "imp0001")).toBe("d");
   });
 
   it("is passed on: the device that took the move sends it to the next one", () => {
     const laptop = device();
     const phone = device();
     const tablet = device();
-    mergeSync(phone, slot({ imp0002: { deck: "n", at: NOW } }, laptop));
+    move(laptop, "imp0002", "n", LATER);
+    mergeSync(phone, exportSync(laptop, LATER));
     mergeSync(tablet, exportSync(phone, LATER));
     expect(deckOf(tablet, "imp0002")).toBe("n");
     expect(deckOf(tablet, "imp0003")).toBe("d");
   });
 
+  it("reaches the other device in an edit delta", () => {
+    const laptop = device();
+    const phone = device();
+    const sent = indexPayload(exportSync(laptop, NOW));
+    move(laptop, "imp0005", "n", LATER);
+    const { delta } = exportEditDelta(laptop, 0, sent, LATER);
+    expect(delta.edits?.cardFlags).toEqual([expect.objectContaining({ cardId: "imp0005", deckId: "n" })]);
+    mergeSync(phone, deltaPayload(delta, LATER));
+    expect(deckOf(phone, "imp0005")).toBe("n");
+  });
+
   it("skips a deck this device does not have", () => {
     const laptop = device();
     const phone = device();
-    expect(mergeSync(phone, slot({ imp0004: { deck: "nowhere", at: NOW } }, laptop)).cardsMoved).toBe(0);
+    laptop.prepare("INSERT INTO decks (id, name, updated_at) VALUES ('x', 'x', ?)").run(EPOCH);
+    move(laptop, "imp0004", "x", LATER);
+    expect(mergeSync(phone, exportSync(laptop, LATER)).cardsMoved).toBe(0);
     expect(deckOf(phone, "imp0004")).toBe("d");
+  });
+
+  it("a payload from an older build moves nothing", () => {
+    const laptop = device();
+    const phone = device();
+    move(laptop, "imp0006", "n", LATER);
+    const { decksCarried: _dropped, ...old } = exportSync(laptop, LATER);
+    mergeSync(phone, old);
+    expect(deckOf(phone, "imp0006")).toBe("d");
   });
 });

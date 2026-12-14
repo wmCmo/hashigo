@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 
 import { openDatabase } from "../src/db/index.js";
-import { MOVED_KEY, mergeSync, parseMoves, uniteMoves, type CardFlags, type CardMoves, type SyncPayload } from "../src/sync/index.js";
+import { mergeSync, type CardFlags, type SyncPayload } from "../src/sync/index.js";
 import { carriedValues, openMailbox } from "./lib/mailbox.js";
 
 const SLOT = "dev-manual-fix";
@@ -18,7 +18,8 @@ interface Want {
 const wants: Want[] = [];
 // --archive <cardId>: archive the card (a card flag, last writer wins by clock). Undo in the app.
 const archives: string[] = [];
-// --move <cardId> <deck path or id>: put the card in another deck (decision 76, `cards.moved`).
+// --move <cardId> <deck path or id>: put the card in another deck (decision 76: the deck rides
+// on the card's flag row under a new clock).
 const moves: { cardId: string; deck: string }[] = [];
 // --setting <key> <value>: a synced setting (e.g. audio.distrusted-voices, decision 78).
 const settingArgs: { key: string; value: string }[] = [];
@@ -96,16 +97,17 @@ const deckIdOf = (pathOrId: string): string => {
   if (row === undefined) throw new Error(`no deck ${pathOrId}`);
   return row.deck_id;
 };
-let moved: CardMoves = parseMoves(previous?.archive.settings.find((x) => x.key === MOVED_KEY)?.value);
-for (const m of moves) moved = uniteMoves(moved, { [m.cardId]: { deck: deckIdOf(m.deck), at: now } });
+const moved = new Map<string, string>();
+for (const m of moves) {
+  moved.set(m.cardId, deckIdOf(m.deck));
+  clocks.set(m.cardId, now);
+}
 seed.close();
 // This slot's earlier settings ride along, so a later run doesn't drop one before every device has it.
-const carried = new Map((previous?.archive.settings ?? []).filter((x) => x.key !== MOVED_KEY).map((x) => [x.key, x.value]));
+// The retired `cards.moved` list (decision 76's first form) is not carried any more.
+const carried = new Map((previous?.archive.settings ?? []).filter((x) => x.key !== "cards.moved").map((x) => [x.key, x.value]));
 for (const s of settingArgs) carried.set(s.key, s.value);
-const settings = [
-  ...(Object.keys(moved).length === 0 ? [] : [{ key: MOVED_KEY, value: JSON.stringify(moved) }]),
-  ...[...carried].map(([key, value]) => ({ key, value })),
-];
+const settings = [...carried].map(([key, value]) => ({ key, value }));
 const fieldValues = [...values.values()];
 const payload: SyncPayload = {
   syncVersion: freshest.syncVersion,
@@ -138,9 +140,15 @@ const payload: SyncPayload = {
       const device = flags.get(cardId)!;
       const sent = sentFlags.get(cardId);
       const basis = sent !== undefined && sent.updatedAt >= device.updatedAt ? sent : device;
-      return { ...basis, updatedAt, ...(archives.includes(cardId) ? { archived: true } : {}) };
+      return {
+        ...basis,
+        updatedAt,
+        ...(archives.includes(cardId) ? { archived: true } : {}),
+        ...(moved.has(cardId) ? { deckId: moved.get(cardId) as string } : {}),
+      };
     }),
   deckFlags: [],
+  decksCarried: true,
   retiredClips: [],
 };
 
@@ -179,7 +187,7 @@ try {
     if (held !== s.value) throw new Error("self-check failed — nothing sent");
   }
   const misplaced = moves.filter(
-    (m) => (db.prepare("SELECT deck_id FROM cards WHERE id = ?").get(m.cardId) as { deck_id: string } | undefined)?.deck_id !== moved[m.cardId]?.deck,
+    (m) => (db.prepare("SELECT deck_id FROM cards WHERE id = ?").get(m.cardId) as { deck_id: string } | undefined)?.deck_id !== moved.get(m.cardId),
   );
   for (const m of moves) {
     const name = (db.prepare("SELECT name FROM cards WHERE id = ?").get(m.cardId) as { name: string } | undefined)?.name ?? "?";

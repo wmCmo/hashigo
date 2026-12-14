@@ -139,6 +139,7 @@ function editPayload(delta: SyncDelta, edits: SyncEdits, createdAt: string): Syn
     deckFlags: edits.deckFlags,
     voicesCarried: true,
     templatesCarried: true,
+    decksCarried: true,
     retiredClips: edits.retiredClips,
   };
 }
