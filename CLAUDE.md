@@ -53,3 +53,8 @@ version. A running app picks up a deploy by itself and never reloads under a car
 - Python is `python`; the accent venv is `.venv-accent`. Never read an export's `data.json`
   into context; `tools/mochi.py` reads it.
 - Other sessions may share this checkout: check `git status` before committing.
+- Pull BEFORE `npm run release`, never between it and the push: a rebase moves the release
+  commit and leaves the tag on the old one, so `app:build:cloud` refuses (5 Dec 2026).
+- Before judging a clip, find the one the card actually plays (`audioHashCandidates`, bytes in
+  `build/hashigo.db.blobs.db`). A fresh Worker render of the same text is another recording:
+  まみれ played Mochi's Nanami while the analysis was of Neural2-C (5 Dec 2026, decision 78).
