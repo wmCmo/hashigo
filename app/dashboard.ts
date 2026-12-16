@@ -148,6 +148,16 @@ export async function openDashboard(): Promise<void> {
         `${g.recent.filter((day) => day.firsts >= g.newLimit).length} full days`,
     ),
   );
+  // Filled in after: playing the queue forward takes a moment, the rest must not wait.
+  const priority = glanceLegendPlain("優先 · counting…");
+  body.appendChild(priority);
+  void ask<"priorityOutlook">({ kind: "priorityOutlook" }).then(
+    (answer) => {
+      priority.textContent = answer.line;
+      priority.title = `${answer.elapsedMs.toFixed(0)} ms`;
+    },
+    () => priority.remove(),
+  );
 
   body.appendChild(glanceHead("scheduled, next 14 days"));
   body.appendChild(
@@ -225,7 +235,10 @@ function glanceSkeleton(): HTMLElement {
     if (heading === "the last 14 days you studied") {
       wrap.appendChild(glanceLegend(LOW_RECALL_LEGEND));
     }
-    if (heading.startsWith("new tracks")) wrap.appendChild(glanceLegendPlain("000 of 000 in 14 days · 00 full days"));
+    if (heading.startsWith("new tracks")) {
+      wrap.appendChild(glanceLegendPlain("000 of 000 in 14 days · 00 full days"));
+      wrap.appendChild(glanceLegendPlain("優先 · 00 waiting · 00 pieces first · all seen ~Mon 00 Dec"));
+    }
   }
   const status = document.createElement("span");
   status.className = "visually-hidden";

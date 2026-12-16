@@ -58,6 +58,7 @@ import { searchCards } from "../src/search/index.js";
 import { refreshSearchText } from "../src/generate/index.js";
 import { refreshCardTags } from "../src/cards/tags.js";
 import { collect, collectGlance, compareDeckPaths, renderDashboard } from "../src/dashboard/index.js";
+import { priorityLine, priorityOutlook } from "../src/dashboard/priority-outlook.js";
 import {
   countReferences,
   promptDependencies,
@@ -141,6 +142,7 @@ import type {
   TemplateOpRequest,
   TemplateRequest,
   DashboardRequest,
+  PriorityOutlookRequest,
   GlanceRequest,
   SettingsRequest,
   SetSettingRequest,
@@ -2272,6 +2274,26 @@ function glance(request: GlanceRequest): void {
   });
 }
 
+// Played forward on its own request: it costs ~0.4 s on the laptop, and the glance must not wait (decision 81).
+function priorityOutlookLine(request: PriorityOutlookRequest): void {
+  const started = performance.now();
+  const db = requireCards();
+  const today = planNow(db).slice(0, 10);
+  const firsts = db
+    .prepare(
+      `SELECT count(*) AS n FROM reviews r WHERE substr(r.reviewed_at, 1, 10) = ?
+         AND NOT EXISTS (SELECT 1 FROM reviews p WHERE p.track_id = r.track_id AND p.reviewed_at < r.reviewed_at)`,
+    )
+    .get(today) as { n: number };
+  const outlook = priorityOutlook(db, { today, todayFirsts: Number(firsts.n), newLimit: readSessionSettings(db).newLimit });
+  post({
+    kind: "priorityOutlook",
+    id: request.id,
+    line: priorityLine(outlook, today),
+    elapsedMs: performance.now() - started,
+  });
+}
+
 function dashboard(request: DashboardRequest): void {
   const db = requireCards();
   const started = performance.now();
@@ -2311,6 +2333,7 @@ const LINK_SAFE: ReadonlySet<string> = new Set([
   "template",
   "priceField",
   "glance",
+  "priorityOutlook",
   "dashboard",
 ]);
 
@@ -2376,6 +2399,9 @@ self.onmessage = (event: MessageEvent<AppRequest>): void => {
           break;
         case "glance":
           glance(request);
+          break;
+        case "priorityOutlook":
+          priorityOutlookLine(request);
           break;
         case "dashboard":
           dashboard(request);

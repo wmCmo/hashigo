@@ -1101,6 +1101,17 @@ words, the reason, and the measurement that settled it.
     picks a card the whole plan didn't, and skipped cards stay due, untouched. A sync replan
     keeps the mode, so a merge on the train can't quietly put the silent cards back.
 
+81. **The dashboard says when every 優先 card will have been seen once.** 2026-12-16. Zach
+    asked how many 優先 cards are left "including the entire chain, and when it is 想定 to be
+    done". The queue alone hides it: on 15 Dec it showed 11 優先 cards while 26 waited behind
+    their kanji and halves (decision 74). So the worker plays the new-card queue forward day
+    by day inside a rolled-back savepoint, each day with that day's shuffle, until the last
+    優先 forward track comes up: `優先 · 26 waiting · 27 pieces first · all seen ~Tue 22 Dec`.
+    The pace is his real one (first reviews per day over 21 days, zero days included),
+    capped at the limit: the limit alone promised a day early. Only "seen once", not
+    learned: *"we can just ignore learned or not learned, if i wanna know that i can add
+    them later"*. It is its own request (~0.4 s on the laptop), filled in after the glance.
+
 ## Ratified 2026-08-22 — small calls an agent had made without authority
 
 `OVERNIGHT.md` §4 (in `notes/archive/`) listed ten; five were settled by later

@@ -423,6 +423,18 @@ export interface GlanceMessage {
   readonly elapsedMs: number;
 }
 
+export interface PriorityOutlookRequest {
+  readonly kind: "priorityOutlook";
+  readonly id: number;
+}
+
+export interface PriorityOutlookMessage {
+  readonly kind: "priorityOutlook";
+  readonly id: number;
+  readonly line: string;
+  readonly elapsedMs: number;
+}
+
 export interface DashboardRequest {
   readonly kind: "dashboard";
   readonly id: number;
@@ -766,6 +778,7 @@ export type AppRequest =
   | PriceFieldRequest
   | VoiceRequest
   | GlanceRequest
+  | PriorityOutlookRequest
   | DashboardRequest
   | SettingsRequest
   | SetSettingRequest
@@ -943,6 +956,7 @@ export type AppMessage =
   | PriceFieldMessage
   | VoiceMessage
   | GlanceMessage
+  | PriorityOutlookMessage
   | DashboardMessage
   | ErrorMessage;
 
@@ -975,6 +989,7 @@ export interface ReplyFor {
   readonly accentFill: AccentFillMessage;
   readonly setField: SetFieldMessage;
   readonly glance: GlanceMessage;
+  readonly priorityOutlook: PriorityOutlookMessage;
   readonly dashboard: DashboardMessage;
   readonly template: TemplateMessage;
   readonly templateOp: TemplateOpMessage;
