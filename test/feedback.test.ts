@@ -1,19 +1,16 @@
 import { describe, expect, it } from "vitest";
 
-import { FEEDBACK_ADDRESS, feedbackHref } from "../app/feedback.js";
+import { FEEDBACK_FORM, feedbackHref } from "../app/feedback.js";
 
-// Decision 88: one feedback address, a mailto that carries the version and device.
+// Decision 90: feedback goes to Zach's Suisei form, with the version and device in its hidden fields.
 describe("send feedback", () => {
-  it("opens an email to the one address with the version and device in the body", () => {
-    const href = feedbackHref("0.10.39", "Mozilla/5.0 (Linux; Android 15)");
-    expect(href.startsWith(`mailto:${FEEDBACK_ADDRESS}?`)).toBe(true);
-    const query = new URLSearchParams(href.slice(href.indexOf("?") + 1));
-    expect(query.get("subject")).toBe("Hashigo feedback");
-    expect(query.get("body")).toContain("Hashigo 0.10.39");
-    expect(query.get("body")).toContain("Android 15");
-  });
-
-  it("is a placeholder that cannot deliver until Zach picks an address", () => {
-    expect(FEEDBACK_ADDRESS.endsWith(".invalid")).toBe(true);
+  it("opens his Suisei form with the version and device as hidden fields", () => {
+    const href = feedbackHref("0.10.39", "Mozilla/5.0 (Linux; Android 15) & more");
+    expect(href.startsWith(FEEDBACK_FORM)).toBe(true);
+    const url = new URL(href);
+    expect(url.origin + url.pathname).toBe("https://wmcmo.github.io/suisei/app.html");
+    expect(url.searchParams.get("form")).toBe("f5d9mmdme5bkgvbj8");
+    expect(url.searchParams.get("version")).toBe("0.10.39");
+    expect(url.searchParams.get("device")).toBe("Mozilla/5.0 (Linux; Android 15) & more");
   });
 });

@@ -1,20 +1,19 @@
 import { APP_VERSION } from "./version.js";
 
 /**
- * "send feedback" (decision 88): one address, used by the sidebar row and the row in
- * settings. A PLACEHOLDER until Zach picks where feedback goes; `.invalid` can never
- * deliver, so a build that ships with it fails safe rather than mailing a stranger.
+ * "send feedback" (decisions 88 and 90): one form, used by the sidebar row and the row
+ * in settings. It is Zach's own Suisei form; the version and device ride in the link
+ * and fill the form's hidden fields of the same names, so a report says what it ran on.
  */
-export const FEEDBACK_ADDRESS = "feedback@hashigo.invalid";
+export const FEEDBACK_FORM = "https://wmcmo.github.io/suisei/app.html?form=f5d9mmdme5bkgvbj8";
 
-/** A mailto with the version and device filled in, so a report says what it ran on. */
 export function feedbackHref(version = APP_VERSION, agent = navigator.userAgent): string {
-  const body = `\n\n—\nHashigo ${version}\n${agent}`;
-  return `mailto:${FEEDBACK_ADDRESS}?subject=${encodeURIComponent("Hashigo feedback")}&body=${encodeURIComponent(body)}`;
+  return `${FEEDBACK_FORM}&version=${encodeURIComponent(version)}&device=${encodeURIComponent(agent)}`;
 }
 
+/** In a new tab, so the card the person was on is still there when they come back. */
 export function openFeedback(): void {
-  location.href = feedbackHref();
+  window.open(feedbackHref(), "_blank", "noopener");
 }
 
 /** The settings row: a line saying what it is for, and the button. */
@@ -26,7 +25,7 @@ export function feedbackRow(): HTMLElement {
   label.textContent = "feedback";
   const note = document.createElement("p");
   note.className = "settings-note";
-  note.textContent = "Something broken, confusing or missing? Tell me: it opens an email with your app version filled in.";
+  note.textContent = "Something broken, confusing or missing? Tell me: it opens a short form with your app version filled in.";
   const button = document.createElement("button");
   button.type = "button";
   button.className = "gcard-op";

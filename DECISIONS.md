@@ -1209,7 +1209,7 @@ words, the reason, and the measurement that settled it.
     each one's 100 (86): it bounds one person with ten accounts, or a loop. The owner is
     never counted. (2) *send feedback* in the sidebar and in settings opens an email with
     the app version and device filled in. The address is a placeholder
-    (`feedback@hashigo.invalid`, which can never deliver) until Zach picks one. (3) A deck
+    (`feedback@hashigo.invalid`, which can never deliver) until Zach picks one (he did: 90). (3) A deck
     made on one device now reaches the others: its flag row carries name, parent and
     position; an unknown deck is made (parents first) before its cards land, a newer
     rename or move wins by the deck's clock (renames and moves now touch it), and a
@@ -1230,6 +1230,13 @@ words, the reason, and the measurement that settled it.
     holds no one's data and stays. `/privacy` and `/terms` are open pages linked from the
     sign-in page and settings; their text is placeholder until Zach approves the draft.
     Pinned by `test/cloud-users.test.ts`.
+
+90. **Feedback goes to a Suisei form.** 2026-12-20: Zach pointed at his own form builder,
+    Suisei, over an email address, and made the form. *send feedback* opens
+    `wmcmo.github.io/suisei/app.html?form=f5d9mmdme5bkgvbj8` in a new tab, with `version`
+    and `device` (the user agent) in the link, which fill the form's hidden fields of
+    those names. It replaces 88's placeholder address. Suisei sends no notifications, so
+    he reads the responses there. Pinned by `test/feedback.test.ts`.
 
 ## Ratified 2026-08-22 — small calls an agent had made without authority
 
