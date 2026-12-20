@@ -20,6 +20,7 @@ export interface SyncEdits {
   readonly localFields: readonly ArchivedField[];
   readonly settings: readonly ArchivedSetting[];
   readonly retiredClips: readonly string[];
+  readonly retiredDecks: readonly string[];
 }
 
 export function hashText(text: string): string {
@@ -92,6 +93,9 @@ function groupsOf(payload: SyncPayload): Map<string, { hash: string; take: (edit
   for (const clip of payload.retiredClips ?? []) {
     out.set(`r:${clip}`, { hash: "1", take: (e) => e.retiredClips.push(clip) });
   }
+  for (const deck of payload.retiredDecks ?? []) {
+    out.set(`x:${deck}`, { hash: "1", take: (e) => e.retiredDecks.push(deck) });
+  }
   return out;
 }
 
@@ -117,6 +121,7 @@ export function editsSince(
     localFields: [],
     settings: [],
     retiredClips: [],
+    retiredDecks: [],
   };
   const index: Record<string, string> = {};
   for (const [key, group] of groupsOf(payload)) {

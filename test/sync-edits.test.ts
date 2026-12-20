@@ -399,12 +399,24 @@ describe("a card's deck rides on its flag row — decision 76", () => {
     expect(deckOf(phone, "imp0005")).toBe("n");
   });
 
-  it("skips a deck this device does not have", () => {
+  it("brings a deck this device does not have, then moves the card into it (decision 88)", () => {
     const laptop = device();
     const phone = device();
     laptop.prepare("INSERT INTO decks (id, name, updated_at) VALUES ('x', 'x', ?)").run(EPOCH);
     move(laptop, "imp0004", "x", LATER);
-    expect(mergeSync(phone, exportSync(laptop, LATER)).cardsMoved).toBe(0);
+    const report = mergeSync(phone, exportSync(laptop, LATER));
+    expect([report.decksMade, report.cardsMoved]).toEqual([1, 1]);
+    expect(deckOf(phone, "imp0004")).toBe("x");
+  });
+
+  it("skips a deck this device does not have when the rows don't carry it (an older build)", () => {
+    const laptop = device();
+    const phone = device();
+    laptop.prepare("INSERT INTO decks (id, name, updated_at) VALUES ('x', 'x', ?)").run(EPOCH);
+    move(laptop, "imp0004", "x", LATER);
+    const full = exportSync(laptop, LATER);
+    const old = { ...full, deckFlags: (full.deckFlags ?? []).map(({ deckId, archived, updatedAt }) => ({ deckId, archived, updatedAt })) };
+    expect(mergeSync(phone, old).cardsMoved).toBe(0);
     expect(deckOf(phone, "imp0004")).toBe("d");
   });
 

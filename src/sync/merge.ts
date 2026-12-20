@@ -6,6 +6,13 @@ import {
 } from "../backup/index.js";
 import type { SqliteHandle } from "../db/browser.js";
 import { retiredHashes, writeRetired } from "../blobs/retire.js";
+import {
+  deletedDecks,
+  dropDeletedDecks,
+  insertCarriedDecks,
+  takeDeckShape,
+  writeDeletedDecks,
+} from "./decks.js";
 
 export const SYNC_VERSION = 3;
 
@@ -27,6 +34,10 @@ export interface DeckFlags {
   readonly archived: boolean;
   readonly updatedAt: string;
   readonly voice?: string;
+  /** The deck itself (decision 88): absent in an older build's rows. */
+  readonly name?: string;
+  readonly parentId?: string | null;
+  readonly pos?: string;
 }
 
 export interface SyncPayload {
@@ -38,6 +49,8 @@ export interface SyncPayload {
   readonly templatesCarried?: true;
   readonly decksCarried?: true;
   readonly retiredClips?: readonly string[];
+  /** Decks deleted on some device (decision 88), a union like `retiredClips`. */
+  readonly retiredDecks?: readonly string[];
 }
 
 export interface MergeReport {
@@ -57,6 +70,10 @@ export interface MergeReport {
   readonly cardTemplatesTaken: number;
   /** Cards put in another deck by a newer card flag (decision 76). */
   readonly cardsMoved: number;
+  /** Decks made here because another device carried them (decision 88). */
+  readonly decksMade: number;
+  /** Empty decks removed because another device deleted them (decision 88). */
+  readonly decksDropped: number;
 }
 
 const SELECT_CARD_FLAGS = `
@@ -127,7 +144,7 @@ UPDATE cards
 const CARD_EXISTS = `SELECT 1 FROM cards WHERE id = ? LIMIT 1`;
 
 const SELECT_DECK_FLAGS = `
-SELECT id AS deck_id, archived, updated_at, voice FROM decks ORDER BY id`;
+SELECT id AS deck_id, archived, updated_at, voice, name, parent_id, pos FROM decks ORDER BY id`;
 
 const SET_DECK_FLAGS = `
 UPDATE decks SET archived = ?, updated_at = ? WHERE id = ?`;
@@ -187,6 +204,9 @@ export function exportSync(db: SqliteHandle, createdAt: string): SyncPayload {
       archived: Number(r['archived']) === 1,
       updatedAt: String(r['updated_at']),
       ...(voiceOf(r["voice"]) === undefined ? {} : { voice: voiceOf(r["voice"]) as string }),
+      name: String(r["name"]),
+      parentId: r["parent_id"] === null ? null : String(r["parent_id"]),
+      pos: String(r["pos"]),
     }),
   );
   return {
@@ -198,6 +218,7 @@ export function exportSync(db: SqliteHandle, createdAt: string): SyncPayload {
     templatesCarried: true,
     decksCarried: true,
     retiredClips: retiredHashes(db),
+    retiredDecks: deletedDecks(db),
   };
 }
 
@@ -278,6 +299,11 @@ export function mergeSync(db: SqliteHandle, remote: SyncPayload): MergeReport {
     if (held === undefined || held.value === incoming.value) continue;
     keptValues.push({ cardId: incoming.cardId, fieldId: incoming.fieldId, value: held.value });
   }
+
+  // Decks first, so the cards that sit in a deck made elsewhere aren't orphaned (decision 88).
+  const localDeleted = deletedDecks(db);
+  const allDeleted = new Set([...localDeleted, ...(remote.retiredDecks ?? [])]);
+  const decksMade = insertCarriedDecks(db, remote.deckFlags ?? [], allDeleted);
 
   const applied = applyLocalArchive(db, remote.archive);
 
@@ -401,6 +427,7 @@ export function mergeSync(db: SqliteHandle, remote: SyncPayload): MergeReport {
     const localClock = localDecks.get(incoming.deckId);
     if (localClock === undefined) continue;
     if (!isNewer(incoming.updatedAt, localClock)) continue;
+    takeDeckShape(db, incoming);
     if (remote.voicesCarried === true) {
       setDeckAndVoice.run(
         incoming.archived ? 1 : 0,
@@ -453,6 +480,8 @@ export function mergeSync(db: SqliteHandle, remote: SyncPayload): MergeReport {
   const union = new Set([...localRetired, ...(remote.retiredClips ?? [])]);
   const clipsRetired = [...union].filter((hash) => !localRetired.includes(hash) && /^[0-9a-f]{64}$/.test(hash)).length;
   writeRetired(db, union);
+  writeDeletedDecks(db, allDeleted);
+  const decksDropped = dropDeletedDecks(db, allDeleted);
 
   return {
     applied,
@@ -464,6 +493,8 @@ export function mergeSync(db: SqliteHandle, remote: SyncPayload): MergeReport {
     valuesKept,
     flagsOrphaned,
     deckFlagsTaken,
+    decksMade,
+    decksDropped,
     templatesTaken,
     templatesKept,
     fieldsTaken,

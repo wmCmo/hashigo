@@ -1138,8 +1138,8 @@ words, the reason, and the measurement that settled it.
     templates but not deck rows, so each new device must make the very same deck for its
     cards to travel. The done screen greets an empty collection with *welcome to hashigo*
     and a *make your first card* button that opens the new-card form, where Basic is
-    preselected. Not yet: decks a new user makes do not reach their other devices (their
-    cards are dropped there); a Japanese starter template; the editor's hint still names
+    preselected. Not yet: ~~decks a new user makes do not reach their other devices~~ (done in
+    88); a Japanese starter template; the editor's hint still names
     単語 and 言葉. `HASHIGO_DEV_USER=<id>` plays a new user on the dev server, with its
     own sync folder. Pinned by `test/empty-start.test.ts` and `test/cloud-users.test.ts`.
 84. **Sign in with Google; sign out wipes the device; one account per device.** 2026-12-20,
@@ -1201,6 +1201,24 @@ words, the reason, and the measurement that settled it.
     empty cloze (`{{<< Reference >>}}` with no Reference) shows nothing rather than `{{}}`.
     Deploy steps: `tools/accent-service/README.md`. Pinned by `test/cloud-accent.test.ts`,
     `test/empty-start.test.ts` and `test/generate.test.ts`.
+
+88. **Before strangers: a ceiling on the bill, a way to say something, and decks that
+    travel.** 2026-12-20, Zach on launching (*"i'm thinking about launching on product
+    hunt"*), then *"sounds good"* to the list. (1) All friends together get
+    `FRIENDS_DAILY_GENERATIONS` uncached generations a Tokyo day (default 1000) on top of
+    each one's 100 (86): it bounds one person with ten accounts, or a loop. The owner is
+    never counted. (2) *send feedback* in the sidebar and in settings opens an email with
+    the app version and device filled in. The address is a placeholder
+    (`feedback@hashigo.invalid`, which can never deliver) until Zach picks one. (3) A deck
+    made on one device now reaches the others: its flag row carries name, parent and
+    position; an unknown deck is made (parents first) before its cards land, a newer
+    rename or move wins by the deck's clock (renames and moves now touch it), and a
+    deleted deck leaves a tombstone in `decks.deleted`, a union like retired clips, so
+    another device's copy doesn't bring it back; a deck that still holds cards is never
+    dropped. An older build's rows carry no name and make no deck. On his collection two
+    copies merge with no deck made or dropped; the first push after this sends his 39
+    deck rows again (~5 KB). Pinned by `test/cloud-quota.test.ts`,
+    `test/feedback.test.ts` and `test/sync-decks.test.ts`.
 
 ## Ratified 2026-08-22 — small calls an agent had made without authority
 

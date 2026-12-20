@@ -141,5 +141,7 @@ function editPayload(delta: SyncDelta, edits: SyncEdits, createdAt: string): Syn
     templatesCarried: true,
     decksCarried: true,
     retiredClips: edits.retiredClips,
+    // An older build's edits have no list (decision 88).
+    retiredDecks: edits.retiredDecks ?? [],
   };
 }

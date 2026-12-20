@@ -1,5 +1,6 @@
 /// <reference lib="webworker" />
 
+import { deletedDecks, writeDeletedDecks } from "../src/sync/decks.js";
 import { SqliteBlobStore } from "../src/blobs/sqlite.js";
 import { yomiOf } from "../src/fields/yomi.js";
 import { localDate } from "../src/scheduler/index.js";
@@ -1019,7 +1020,7 @@ function deckOp(request: DeckOpRequest): void {
         break;
       }
       case "rename":
-        db.prepare("UPDATE decks SET name = ? WHERE id = ?").run(request.name ?? deck.name, deckId);
+        db.prepare(`UPDATE decks SET name = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?`).run(request.name ?? deck.name, deckId);
         describe = `renamed ${deck.name} to ${request.name ?? deck.name}`;
         undo = { op: "rename", deckId, name: deck.name };
         break;
@@ -1043,7 +1044,7 @@ function deckOp(request: DeckOpRequest): void {
         const from = db.prepare("SELECT parent_id FROM decks WHERE id = ?").get(deckId) as {
           parent_id: string | null;
         };
-        db.prepare("UPDATE decks SET parent_id = ? WHERE id = ?").run(target, deckId);
+        db.prepare(`UPDATE decks SET parent_id = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?`).run(target, deckId);
         const into =
           target === null
             ? "the top level"
@@ -1070,6 +1071,8 @@ function deckOp(request: DeckOpRequest): void {
           );
         }
         db.prepare("DELETE FROM decks WHERE id = ?").run(deckId);
+        // A tombstone, so another device's copy doesn't bring it back (decision 88).
+        writeDeletedDecks(db, [...deletedDecks(db), deckId]);
         describe = `deleted deck ${deck.name}`;
         undo = null;
         break;
