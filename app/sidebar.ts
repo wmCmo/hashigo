@@ -1,4 +1,5 @@
 import { icon, prependIcon, setIcon, type IconName } from "./icons.js";
+import { openFeedback } from "./feedback.js";
 import type { DeckBrief, TemplateBrief } from "./protocol.js";
 import type { SyncStatus } from "./sync-client.js";
 import { openDashboard } from "./dashboard.js";
@@ -291,6 +292,10 @@ for (const t of sidebarToggles) {
 el("sidebarclose").addEventListener("click", closeSidebar);
 el("sidebarscrim").addEventListener("click", closeSidebar);
 el("dashboardlink").addEventListener("click", () => void openDashboard());
+el("feedbacklink").addEventListener("click", () => {
+  closeSidebar();
+  openFeedback();
+});
 el("settingslink").addEventListener("click", () => {
   closeSidebar();
   void openSettings();

@@ -11,6 +11,7 @@ import arrowDown from "@phosphor-icons/core/assets/light/arrow-down-light.svg?ra
 import arrowLeft from "@phosphor-icons/core/assets/light/arrow-left-light.svg?raw";
 import arrowUUpLeft from "@phosphor-icons/core/assets/light/arrow-u-up-left-light.svg?raw";
 import arrowUp from "@phosphor-icons/core/assets/light/arrow-up-light.svg?raw";
+import chatCircleText from "@phosphor-icons/core/assets/light/chat-circle-text-light.svg?raw";
 import arrowsClockwise from "@phosphor-icons/core/assets/light/arrows-clockwise-light.svg?raw";
 import arrowsOutCardinal from "@phosphor-icons/core/assets/light/arrows-out-cardinal-light.svg?raw";
 import boxArrowUp from "@phosphor-icons/core/assets/light/box-arrow-up-light.svg?raw";
@@ -91,6 +92,7 @@ const ICONS = {
   "folder-open": folderOpen,
   "folder-plus": folderPlus,
   gauge,
+  "chat-circle-text": chatCircleText,
   "gear-six": gearSix,
   headphones,
   list,

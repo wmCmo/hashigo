@@ -11,6 +11,7 @@ import { APP_LAST_FIX, versionLabel } from "./version.js";
 import { gateWeekLine } from "./gate-week.js";
 import { ask } from "./worker-client.js";
 import { accountRow } from "./account.js";
+import { feedbackRow } from "./feedback.js";
 import { pushEverything } from "./sidebar.js";
 import { localDate } from "./new-day.js";
 import { LATE_NIGHT_ENDS_HOUR, LATE_NIGHT_KEY, previousDate } from "../src/session/late-night.js";
@@ -269,6 +270,7 @@ export async function openSettings(): Promise<void> {
   };
   body.appendChild(accountRow(pushEverything));
   body.appendChild(themeRow());
+  body.appendChild(feedbackRow());
 
   {
     const stored = reply.values[LATE_NIGHT_KEY];
