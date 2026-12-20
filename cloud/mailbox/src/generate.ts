@@ -44,6 +44,12 @@ const MAX_TOKENS = 256;
 const DEFAULT_MODEL = "claude-sonnet-5-5";
 export const GEN_PREFIX = "gen:";
 
+/** What a capped call answers: the app shows `error` as it shows any other. */
+export const DAILY_LIMIT_REPLY: [number, unknown] = [
+  429,
+  { error: "that's today's generations used up — more tomorrow", limit: true },
+];
+
 interface Descriptor {
   readonly kind: BlobKind;
   readonly text: string;
@@ -188,10 +194,16 @@ export async function generate(
   deps: {
     readonly synthesise?: typeof synthesise;
     readonly generateText?: typeof generateText;
+    /**
+     * Asked right before a call that costs money (a cache hit never asks). false
+     * stops it with a 429 — a friend's daily cap (decision 86). Absent: no cap.
+     */
+    readonly spend?: () => Promise<boolean>;
   } = {},
 ): Promise<[number, unknown]> {
   const speak = deps.synthesise ?? synthesise;
   const write = deps.generateText ?? generateText;
+  const overBudget = async (): Promise<boolean> => deps.spend !== undefined && !(await deps.spend());
 
   if (descriptor.kind === "speech") {
     const key = env.GOOGLE_TTS_SECRET ?? "";
@@ -199,6 +211,7 @@ export async function generate(
     const madeWith = synthesisVoice(descriptor.voice, descriptor.lang);
 
     if (descriptor.preview) {
+      if (await overBudget()) return DAILY_LIMIT_REPLY;
       const bytes = await speak(descriptor.text, null, { apiKey: key, voice: madeWith });
       return [200, { mime: "audio/mpeg", audio: toBase64(bytes), voice: madeWith, text: descriptor.text }];
     }
@@ -225,6 +238,7 @@ export async function generate(
         },
       ];
     }
+    if (await overBudget()) return DAILY_LIMIT_REPLY;
     const bytes = await speak(spoken, descriptor.pronounce, { apiKey: key, voice: madeWith, readings: descriptor.readings });
     const audio = toBase64(bytes);
     const record: GeneratedRecord = {
@@ -267,6 +281,7 @@ export async function generate(
 
   const chain = textProviders(env);
   if (chain.length === 0) return [503, { error: "no GEMINI_API_KEY or ANTHROPIC_API_KEY on the Worker" }];
+  if (await overBudget()) return DAILY_LIMIT_REPLY;
   const effort = probeEffort(descriptor.options);
   const usage = { input: 0, output: 0 };
   const probing = isProbe(descriptor.options);

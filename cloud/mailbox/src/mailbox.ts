@@ -3,7 +3,7 @@ import { GEN_PREFIX, generate, parse, type GenerateEnv } from "./generate.js";
 export interface KvLike {
   get(key: string, type: "text"): Promise<string | null>;
   getWithMetadata(key: string, type: "text"): Promise<{ value: string | null; metadata: unknown }>;
-  put(key: string, value: string, options?: { metadata?: unknown }): Promise<void>;
+  put(key: string, value: string, options?: { metadata?: unknown; expirationTtl?: number }): Promise<void>;
   delete(key: string): Promise<void>;
   list(options?: { prefix?: string; cursor?: string }): Promise<{
     keys: { name: string; metadata?: unknown }[];
@@ -16,6 +16,8 @@ export interface Env extends GenerateEnv {
   readonly MAILBOX: KvLike;
   readonly MAILBOX_TOKEN: string;
   readonly ALLOWED_ORIGINS: string;
+  /** A friend's uncached generations per Tokyo day (decision 86); unset = 100. */
+  readonly FRIEND_DAILY_GENERATIONS?: string;
 }
 
 const SYNC_ID = /^[a-z0-9][a-z0-9-]{5,63}$/;
@@ -190,6 +192,32 @@ async function listPeers(env: Env, prefix: string): Promise<PeerListing[]> {
 }
 
 /**
+ * A FRIEND'S DAILY CAP ON PAID GENERATION — decision 86. Zach, 2026-12-20: *"they
+ * could use sonnet too, but let's set a limit anyway lol"*. Each user other than
+ * the owner may make `FRIEND_DAILY_GENERATIONS` (default 100) uncached
+ * generations a Tokyo day; cache hits are free and never counted. KV is eventually
+ * consistent, so a burst from two devices at once can overshoot by a few: a cap
+ * on a bill, not an exact meter.
+ */
+export const FRIEND_DAILY_DEFAULT = 100;
+const QUOTA_PREFIX = "quota:";
+
+export function tokyoDay(now: Date): string {
+  return new Date(now.getTime() + 9 * 3_600_000).toISOString().slice(0, 10);
+}
+
+export async function spendOne(env: Env, user: string, now = new Date()): Promise<boolean> {
+  const raw = env.FRIEND_DAILY_GENERATIONS;
+  const parsed = raw === undefined ? NaN : Number(raw);
+  const limit = Number.isInteger(parsed) && parsed >= 0 ? parsed : FRIEND_DAILY_DEFAULT;
+  const key = `${QUOTA_PREFIX}${user}:${tokyoDay(now)}`;
+  const used = Number((await env.MAILBOX.get(key, "text")) ?? "0") || 0;
+  if (used >= limit) return false;
+  await env.MAILBOX.put(key, String(used + 1), { expirationTtl: 2 * 86_400 });
+  return true;
+}
+
+/**
  * `user` is who the app Worker's cookie says is asking. A bearer-token caller
  * (Zach's scripts, the standalone mailbox Worker) is always the owner.
  */
@@ -225,7 +253,7 @@ export async function handle(request: Request, env: Env, preAuthorised = false, 
     const parsed = parse(raw);
     if (typeof parsed === "string") return json(400, { error: parsed }, cors);
     try {
-      const [status, body] = await generate(parsed, env);
+      const [status, body] = await generate(parsed, env, user === OWNER ? {} : { spend: () => spendOne(env, user) });
       return json(status, body, cors);
     } catch (cause) {
       return json(502, { error: (cause as Error).message }, cors);

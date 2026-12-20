@@ -1174,6 +1174,17 @@ words, the reason, and the measurement that settled it.
     collection holding nothing but starter decks and Basic, never the owner's. The
     new-card form preselects 日本語/単語 and 単語. Pinned by `test/empty-start.test.ts`.
 
+86. **A friend gets 100 paid generations a Tokyo day; the owner has no cap.** 2026-12-20,
+    Zach: *"i mean, they could use sonnet too, but let's set a limit anyway lol"*. Friends
+    keep the same provider chain as him (Sonnet, then Gemini). The Worker counts each
+    uncached 例文, translation, emoji line or clip a user other than the owner makes, in KV
+    under `quota:<user>:<day>`; a cache hit is free and never counted, so the shared
+    starter cards (85) cost nothing after the first friend. Past the cap `/generate/`
+    answers 429 *"that's today's generations used up — more tomorrow"*, which the app shows
+    like any other failure. `FRIEND_DAILY_GENERATIONS` on the Worker changes the number.
+    KV is eventually consistent, so two devices at once can overshoot by a few: it caps a
+    bill, it is not a meter. Pinned by `test/cloud-quota.test.ts`.
+
 ## Ratified 2026-08-22 — small calls an agent had made without authority
 
 `OVERNIGHT.md` §4 (in `notes/archive/`) listed ten; five were settled by later
