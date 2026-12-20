@@ -363,6 +363,7 @@ async function showCardAt(): Promise<void> {
     const welcoming =
       collectionEmpty && reply.progress.answeredToday === 0 && reply.progress.plannedToday === 0;
     firstCardButton.hidden = !welcoming;
+    el("backup").hidden = welcoming;
     doneHead.textContent = welcoming ? "welcome to hashigo" : "congrats, one rung up";
     doneText.textContent = welcoming
       ? "your collection is empty. make a card, and it joins your reviews the next time you open hashigo."
@@ -1973,10 +1974,11 @@ async function boot(): Promise<void> {
       "good",
     );
     checkEviction(opened);
-    await checkPersistence();
     await bootSync();
     // A new user's second device opens empty and then takes in the first one's cards.
     if (collectionEmpty) collectionEmpty = (await ask<"decks">({ kind: "decks" })).cards === 0;
+    // An empty collection has nothing to lose, so no "export a backup" banner until it has cards.
+    if (!collectionEmpty) await checkPersistence();
     stopClimb();
     bootView.hidden = true;
     reviewView.hidden = false;
