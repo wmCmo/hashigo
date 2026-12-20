@@ -4477,6 +4477,15 @@ input[data-answer="incorrect"] {
 .hashigo-side:nth-child(1 of .hashigo-side:not([hidden])) {
   padding-top: 0;
 }
+/* A hairline between two sides on screen, so a short card's front and back don't
+   read as one block. Zach, 2026-12-20, on a hashigo / ladder card in view:
+   *"it would be easier to recognize that it is different side if we have some sort
+   of visual"*. Keyed on what is shown, so a hidden side never draws a line. */
+.hashigo-side:not([hidden]) ~ .hashigo-side:not([hidden]) {
+  border-top: 1px solid var(--hair);
+  margin-top: var(--space-3);
+  padding-top: var(--space-4);
+}
 .hashigo-side p,
 .hashigo-side ol,
 .hashigo-side ul,
