@@ -19,8 +19,8 @@ those cards are reviewed since September 2026.
 The database is SQLite running in your browser, stored on your device. Reviews work
 with no network. Two devices stay in step through a small sync mailbox.
 
-> **Status: in daily use by one person.** The code is public, but the app is not open
-> to sign-ups and the repository has no licence yet, so all rights are reserved.
+> **Status: in daily use by one person.** The code is public under the
+> [AGPL-3.0](LICENSE), but the app itself is not open to sign-ups yet.
 > Opening it to other people is a later decision; see
 > [Publishing](#publishing).
 
@@ -101,6 +101,13 @@ npm run gates                # tests, both typechecks, both builds, the blob-pat
 | [`SPEC.html`](SPEC.html) | The build specification |
 | [`design-system/`](design-system/README.md) | Colour, type, components and the mark |
 | [`app/README.md`](app/README.md) | The app: running it, deploying it, what running it taught us |
+
+## Licence
+
+Hashigo is © 2026 Zach, licensed under the [GNU AGPL v3](LICENSE) only
+(`AGPL-3.0-only`). If you run a modified Hashigo as a service, you must publish your
+changes. The fonts bundled in `app/fonts` (Hanken Grotesk, Noto Sans JP, Zen Kaku
+Gothic) keep their own SIL Open Font License.
 
 ## The name
 

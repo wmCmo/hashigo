@@ -34,8 +34,9 @@ passes, update the page too.
    after gate 1 passes** — Zach, 2026-11-05: *"that would be after 1 month of stable
    version"*; since 2026-11-14, after the week above. The plan is
    [notes/empty-start.md](notes/empty-start.md).
-3. **Cost, accounts, licence and support are settled.** The repository is already
-   public (it has no licence, so all rights are reserved); the app is not.
+3. **Cost, accounts, licence and support are settled.** The repository is public
+   under AGPL-3.0 since 2026-12-20 (Zach's choice), so the licence is settled; the app
+   is not open. Cost, accounts and support are still open.
 
 Results:
 
