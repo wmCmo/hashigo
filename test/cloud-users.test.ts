@@ -405,3 +405,32 @@ describe("delete my account (decision 89)", () => {
     expect(await peers(e, aki)).toEqual([]);
   });
 });
+
+describe("privacy and terms (decision 89)", () => {
+  const text = (html: string) =>
+    html.replace(/<style>[\s\S]*?<\/style>/, "").replace(/<\/?(?:a|strong)\b[^>]*>/g, "").replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/\s+/g, " ");
+
+  it("are open without signing in, and carry every line of the approved text", async () => {
+    const { PRIVACY_MD, TERMS_MD } = await import("../cloud/app/src/legal.js");
+    for (const [path, md, title] of [["/privacy", PRIVACY_MD, "Privacy policy"], ["/terms", TERMS_MD, "Terms of use"]] as const) {
+      const response = await handleApp(new Request(`${BASE}${path}`, { headers: { Accept: "text/html" } }), env());
+      expect(response.status, path).toBe(200);
+      const html = await response.text();
+      expect(html).toContain(`<h1>${title}</h1>`);
+      expect(html).not.toMatch(/###|\*\*/);
+      const page = text(html);
+      for (const line of md.split("\n")) {
+        for (const piece of line.replace(/^### |^- /, "").replace(/\*\*/g, "").split("|").map((p) => p.trim()).filter(Boolean)) {
+          expect(page, `${path}: ${piece}`).toContain(piece);
+        }
+      }
+    }
+  });
+
+  it("render the data table with its header, and the contact address as a mail link", async () => {
+    const html = await (await handleApp(new Request(`${BASE}/privacy`), env())).text();
+    expect(html).toContain('<th scope="col">Where it is kept</th>');
+    expect((html.match(/<tr>/g) ?? []).length).toBe(5);
+    expect(html).toContain('<a href="mailto:titan.zp4@gmail.com">titan.zp4@gmail.com</a>');
+  });
+});

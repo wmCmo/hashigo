@@ -1,5 +1,6 @@
 import { OWNER, USER_ID, handle as mailbox, type Env as MailboxEnv } from "../../mailbox/src/mailbox.js";
 import { forwardToAccent, type AccentEnv } from "./accent.js";
+import { legalPage } from "./legal.js";
 
 interface R2ObjectBodyLike {
   readonly body: ReadableStream<Uint8Array>;
@@ -275,22 +276,6 @@ const UNLOCK_PAGE = (message: string, google = false, passphraseOpen = !google):
   <p class="small">Hashigo is invite-only during the beta. <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p>
 </main></body></html>`;
 
-/**
- * /privacy and /terms, open to anyone (the sign-in page links them). PLACEHOLDERS:
- * the text is being drafted for Zach to review, and goes here once he has.
- */
-function legalPage(path: string): Response {
-  const title = path === "/privacy" ? "Privacy" : "Terms";
-  return html(
-    200,
-    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">` +
-      `<title>${title} · hashigo</title><style>:root{color-scheme:light dark}body{margin:0;display:flex;justify-content:center;` +
-      `font:16px/1.5 "Hanken Grotesk","Noto Sans JP",system-ui,sans-serif}main{width:min(40rem,100%);padding:64px 24px}</style></head>` +
-      `<body><main><h1>${title}</h1><p>This page is being written. Until it is up, ask through <em>send feedback</em> in the app.</p>` +
-      `<p><a href="/">back to hashigo</a></p></main></body></html>`,
-  );
-}
-
 function html(status: number, body: string, extra: Record<string, string> = {}): Response {
   return new Response(body, {
     status,
@@ -526,7 +511,7 @@ export async function handleApp(request: Request, env: AppEnv, fetcher: typeof f
     return new Response("hashigo is up\n", { headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
   }
   if (url.pathname === "/unlock") return unlock(request, env);
-  if ((url.pathname === "/privacy" || url.pathname === "/terms") && request.method === "GET") return legalPage(url.pathname);
+  if ((url.pathname === "/privacy" || url.pathname === "/terms") && request.method === "GET") return html(200, legalPage(url.pathname));
   if (url.pathname === "/auth/google" && request.method === "GET") return googleStart(env, url);
   if (url.pathname === "/auth/google/callback" && request.method === "GET") {
     return googleCallback(request, env, url, fetcher);

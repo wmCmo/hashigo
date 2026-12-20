@@ -1228,7 +1228,8 @@ words, the reason, and the measurement that settled it.
     upload it all again. This device's copy goes as at sign-out, and the sign-in page says
     so. Signing in afresh later starts a new, empty account. The shared generation cache
     holds no one's data and stays. `/privacy` and `/terms` are open pages linked from the
-    sign-in page and settings; their text is placeholder until Zach approves the draft.
+    sign-in page and settings; Zach approved their text the same day; it lives in
+    `cloud/app/src/legal.ts` as markdown, rendered there.
     Pinned by `test/cloud-users.test.ts`.
 
 90. **Feedback goes to a Suisei form.** 2026-12-20: Zach pointed at his own form builder,
