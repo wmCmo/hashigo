@@ -18,6 +18,8 @@ export interface Env extends GenerateEnv {
   readonly ALLOWED_ORIGINS: string;
   /** A friend's uncached generations per Tokyo day (decision 86); unset = 100. */
   readonly FRIEND_DAILY_GENERATIONS?: string;
+  /** All friends' uncached generations together per Tokyo day (decision 88); unset = 1000. */
+  readonly FRIENDS_DAILY_GENERATIONS?: string;
 }
 
 const SYNC_ID = /^[a-z0-9][a-z0-9-]{5,63}$/;
@@ -206,14 +208,34 @@ export function tokyoDay(now: Date): string {
   return new Date(now.getTime() + 9 * 3_600_000).toISOString().slice(0, 10);
 }
 
-export async function spendOne(env: Env, user: string, now = new Date()): Promise<boolean> {
-  const raw = env.FRIEND_DAILY_GENERATIONS;
+/**
+ * AND A CEILING OVER ALL FRIENDS TOGETHER — decision 88. Per-user caps don't bound
+ * the bill when one person signs up with ten Google accounts, or a bug loops; this
+ * does. `FRIENDS_DAILY_GENERATIONS`, default 1000 a Tokyo day. The owner is never
+ * counted. Its key has no `:` before the day that a user id could forge.
+ */
+export const FRIENDS_DAILY_DEFAULT = 1000;
+const ALL_FRIENDS_PREFIX = "quota-all:";
+
+function limitFrom(raw: string | undefined, fallback: number): number {
   const parsed = raw === undefined ? NaN : Number(raw);
-  const limit = Number.isInteger(parsed) && parsed >= 0 ? parsed : FRIEND_DAILY_DEFAULT;
-  const key = `${QUOTA_PREFIX}${user}:${tokyoDay(now)}`;
-  const used = Number((await env.MAILBOX.get(key, "text")) ?? "0") || 0;
-  if (used >= limit) return false;
-  await env.MAILBOX.put(key, String(used + 1), { expirationTtl: 2 * 86_400 });
+  return Number.isInteger(parsed) && parsed >= 0 ? parsed : fallback;
+}
+
+export async function spendOne(env: Env, user: string, now = new Date()): Promise<boolean> {
+  const day = tokyoDay(now);
+  const mine = `${QUOTA_PREFIX}${user}:${day}`;
+  const everyone = `${ALL_FRIENDS_PREFIX}${day}`;
+  const [usedMine, usedAll] = await Promise.all([
+    env.MAILBOX.get(mine, "text").then((v) => Number(v ?? "0") || 0),
+    env.MAILBOX.get(everyone, "text").then((v) => Number(v ?? "0") || 0),
+  ]);
+  if (usedMine >= limitFrom(env.FRIEND_DAILY_GENERATIONS, FRIEND_DAILY_DEFAULT)) return false;
+  if (usedAll >= limitFrom(env.FRIENDS_DAILY_GENERATIONS, FRIENDS_DAILY_DEFAULT)) return false;
+  await Promise.all([
+    env.MAILBOX.put(mine, String(usedMine + 1), { expirationTtl: 2 * 86_400 }),
+    env.MAILBOX.put(everyone, String(usedAll + 1), { expirationTtl: 2 * 86_400 }),
+  ]);
   return true;
 }
 

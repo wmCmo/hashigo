@@ -47,6 +47,20 @@ describe("a friend's daily generation cap", () => {
     expect(tokyoDay(new Date("2026-12-20T14:59:59Z"))).toBe("2026-12-20");
   });
 
+  it("caps all friends together too (decision 88), default 1000, and the day resets it", async () => {
+    const e = env({ FRIENDS_DAILY_GENERATIONS: "5" });
+    const day = new Date("2026-12-20T10:00:00Z");
+    const answers: boolean[] = [];
+    for (const who of ["g-a", "g-b", "g-c", "g-d", "g-e", "g-f", "g-g"]) answers.push(await spendOne(e, who, day));
+    expect(answers).toEqual([true, true, true, true, true, false, false]);
+    expect(await spendOne(e, "g-a", new Date("2026-12-20T15:00:00Z"))).toBe(true);
+
+    const d = env();
+    let allowed = 0;
+    for (let i = 0; i < 11; i += 1) while (await spendOne(d, `g-${i}`, day)) allowed += 1;
+    expect(allowed).toBe(1000);
+  });
+
   it("defaults to 100 a day", async () => {
     const e = env();
     const day = new Date("2026-12-20T10:00:00Z");
