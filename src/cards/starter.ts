@@ -30,9 +30,8 @@ export interface StarterReport {
 /*
  * THE JAPANESE START: 梯 → 子 → 梯子. Zach, 2026-12-20: *"it would be interesting
  * if the first card is seeded as 梯子, with our chain rule"*. A new user gets the
- * shape his own collection has — 日本語/漢字 and 日本語/単語, his 漢字 template and
- * his 単語 template less the parts his laptop helper fills (読み stays, 型, OJAD
- * and かな主流 go) — and three cards, so the first session shows decision 74
+ * shape his own collection has — 日本語/漢字 and 日本語/単語, his 漢字 and 単語
+ * templates — and three cards, so the first session shows decision 74
  * working: 梯 and 子 take 梯子's slot until each has a review.
  *
  * Every id is FIXED, for the same reason as the deck above: each of a user's
@@ -68,18 +67,31 @@ const KANJI_TEMPLATE_CONTENT = `<<Kanji>>
 📗[Jisho](https://jisho.org/search/<< Kanji >>%20%23kanji)
 🟦[Kakimashou](https://www.kakimashou.com/dictionary/character/<< Kanji >>)`;
 
-// His 単語 template without 型, OJAD and かな主流, which only his laptop helper fills.
+// His 単語 template, as it is: since decision 87 the accent service fills 読み, 型 and
+// OJAD for every user, as his laptop helper does for him.
 const WORD_TEMPLATE_CONTENT = `<< #Reading>>
 << Reference >>
+<< #かな主流 >>
+◎かな主流
+<< /かな主流 >>
 << /Reading >>
 ---
 << ^Reading >>
 {{<< Reference >>}}
 << /Reading>>
 {{<furigana><< 単語 >></furigana>}}
+<< #型 >>
+<< #Reading >>
+{{<< 型 >>}}
+<< /Reading >>
+<< ^Reading >>
+<< 型 >>
+<< /Reading >>
+<< /型 >>
 << Speech >>
 ---
 ><< 例文 >>
+><ojad></ojad>
 << Translate >>
 << Audio >>
 ---
@@ -108,6 +120,8 @@ const KANJI_FIELDS: readonly FieldRow[] = [
 const WORD_FIELDS: readonly FieldRow[] = [
   { id: "name", name: "単語", type: "plain", source: null, options: "{}", pos: "a" },
   { id: "local-STARTwy1", name: YOMI_FIELD, type: "plain", source: null, options: "{}", pos: "ab" },
+  { id: "local-STARTwk1", name: "かな主流", type: "boolean", source: null, options: "{}", pos: "ac" },
+  { id: "local-STARTwA1", name: "型", type: "accent", source: "name", options: "{}", pos: "ad" },
   { id: "local-STARTwr1", name: "Reference", type: "plain", source: null, options: "{}", pos: "m" },
   { id: "local-STARTwm1", name: "意味", type: "plain", source: null, options: "{}", pos: "s" },
   {
@@ -133,6 +147,14 @@ const WORD_FIELDS: readonly FieldRow[] = [
   { id: "local-STARTwt1", name: "Translate", type: "translate", source: "local-STARTwe1", options: '{"from":"ja","to":"en"}', pos: "zU" },
   { id: "local-STARTwa1", name: "Audio", type: "speech", source: "local-STARTwe1", options: VOICE, pos: "zj" },
   { id: "local-STARTws1", name: "Speech", type: "speech", source: "name", options: VOICE, pos: "zr" },
+  {
+    id: "local-STARTwo1",
+    name: "OJAD",
+    type: "plain",
+    source: "local-STARTwe1",
+    options: JSON.stringify({ "hashigo-role": "ojad" }),
+    pos: "zz-ojad",
+  },
 ];
 
 interface StarterCard {
@@ -169,6 +191,12 @@ const STARTER_CARDS: readonly StarterCard[] = [
       "local-STARTwr1": `[[梯|${STARTER_CARD_IDS.梯}]]\u200e[[子|${STARTER_CARD_IDS.子}]]`,
       "local-STARTwm1": "ladder; stepladder",
       "local-STARTwR1": "true",
+      // Made once by the accent pipeline (tools/accent_service.py, 2026-12-20), so the
+      // first card looks as his do before any service is asked: 型 from /derive,
+      // the OJAD line from /sentences of this 例文.
+      "local-STARTwA1": "平板",
+      "local-STARTwe1": "梯子を使って、屋根に上りました。",
+      "local-STARTwo1": "はしごを|つ_かって|や*ねに|のぼりま*し_た",
     },
   },
 ];

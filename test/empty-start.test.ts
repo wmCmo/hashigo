@@ -117,6 +117,36 @@ describe("an empty collection", () => {
     expect(planNames(db).filter((name) => name.startsWith("梯子:"))).not.toEqual([]);
   });
 
+  it("ships 梯子 with 型, a 例文 and its OJAD line already filled, on his full 単語 template", () => {
+    const db = openDatabase(MEMORY);
+    addStarterContent(db);
+    const fields = (
+      db.prepare("SELECT name FROM template_fields WHERE template_id = ? ORDER BY pos").all(STARTER_WORD_TEMPLATE_ID) as {
+        name: string;
+      }[]
+    ).map((row) => row.name);
+    expect(fields).toEqual(
+      expect.arrayContaining(["単語", "読み", "かな主流", "型", "Reference", "意味", "例文", "Reading", "Translate", "Audio", "Speech", "OJAD"]),
+    );
+    const values = Object.fromEntries(
+      (
+        db
+          .prepare(
+            `SELECT f.name AS name, v.value AS value FROM card_field_values v
+               JOIN template_fields f ON f.id = v.field_id AND f.template_id = ?
+              WHERE v.card_id = ?`,
+          )
+          .all(STARTER_WORD_TEMPLATE_ID, STARTER_CARD_IDS.梯子) as { name: string; value: string }[]
+      ).map((row) => [row.name, row.value]),
+    );
+    expect(values).toMatchObject({
+      読み: "はしご",
+      型: "平板",
+      例文: "梯子を使って、屋根に上りました。",
+      OJAD: "はしごを|つ_かって|や*ねに|のぼりま*し_た",
+    });
+  });
+
   it("seeds the same rows on two devices, so sync merges them as one", () => {
     const phone = openDatabase(MEMORY);
     const laptop = openDatabase(MEMORY);

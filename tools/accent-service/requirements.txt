@@ -1,0 +1,6 @@
+# Pinned to Zach's .venv-accent (pip freeze, 2026-12-20), so the service answers
+# exactly as his laptop helper does. Decision 87.
+pyopenjtalk-plus==0.4.1.post9
+fugashi==1.5.2
+unidic==1.1.0
+numpy==2.5.2

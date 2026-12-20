@@ -1,4 +1,5 @@
 import { OWNER, USER_ID, handle as mailbox, type Env as MailboxEnv } from "../../mailbox/src/mailbox.js";
+import { forwardToAccent, type AccentEnv } from "./accent.js";
 
 interface R2ObjectBodyLike {
   readonly body: ReadableStream<Uint8Array>;
@@ -29,7 +30,7 @@ interface AssetsLike {
   fetch(request: Request): Promise<Response>;
 }
 
-export interface AppEnv extends MailboxEnv {
+export interface AppEnv extends MailboxEnv, AccentEnv {
   readonly SEED: R2Like;
   readonly ASSETS: AssetsLike;
   readonly UNLOCK_HASH: string;
@@ -479,6 +480,10 @@ export async function handleApp(request: Request, env: AppEnv, fetcher: typeof f
   if (url.pathname.startsWith("/sync/") || url.pathname === "/generate/" || url.pathname.startsWith("/generated/")) {
     return mailbox(request, env, true, user);
   }
+  // 読み, 型 and OJAD from the accent service, for anyone not on the owner's
+  // laptop (decision 87).
+  if (url.pathname === "/accent/derive") return forwardToAccent(request, env, "/derive", fetcher);
+  if (url.pathname === "/accent/sentences") return forwardToAccent(request, env, "/sentences", fetcher);
   const seedMatch = SEED_NAME.exec(url.pathname);
   if (seedMatch !== null && request.method === "GET") {
     // The seed is the owner's collection. Another user starts empty (3/8); until

@@ -16,6 +16,7 @@ import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
 
 import { generateOnDemand } from "./vite.generate.js";
+import { forwardToAccent } from "./cloud/app/src/accent.js";
 
 const root = dirname(fileURLToPath(import.meta.url));
 
@@ -311,6 +312,47 @@ function whoami(): Plugin {
     },
   };
 }
+/**
+ * `/accent/derive` and `/accent/sentences` on the dev server, as the Worker serves
+ * them (decision 87), so a new user played with HASHIGO_DEV_USER gets 読み, 型 and
+ * OJAD. Only when ACCENT_URL and ACCENT_SECRET are in the environment (a local
+ * `tools/accent_service.py`); otherwise the route answers offline, like the Worker.
+ */
+function accentForward(): Plugin {
+  const handler = (
+    request: { url?: string | undefined; method?: string | undefined; on: Function },
+    response: { statusCode: number; setHeader(name: string, value: string): void; end(body?: string): void },
+    next: () => void,
+  ): void => {
+    const path = (request.url ?? "").split("?")[0];
+    if (path !== "/accent/derive" && path !== "/accent/sentences") {
+      next();
+      return;
+    }
+    const chunks: Buffer[] = [];
+    request.on("data", (chunk: Buffer) => chunks.push(chunk));
+    request.on("end", () => {
+      void (async () => {
+        const answer = await forwardToAccent(
+          new Request(`http://dev${path}`, { method: request.method ?? "GET", body: request.method === "POST" ? Buffer.concat(chunks) : null }),
+          { ACCENT_URL: process.env["ACCENT_URL"] ?? "", ACCENT_SECRET: process.env["ACCENT_SECRET"] ?? "" },
+          path === "/accent/derive" ? "/derive" : "/sentences",
+        );
+        response.statusCode = answer.status;
+        response.setHeader("Content-Type", "application/json; charset=utf-8");
+        response.setHeader("Cache-Control", "no-store");
+        response.end(await answer.text());
+      })();
+    });
+  };
+  return {
+    name: "hashigo-accent-forward",
+    configureServer(server) {
+      server.middlewares.use(handler as never);
+    },
+  };
+}
+
 const SYNC_ID = /^[a-z0-9][a-z0-9-]{5,63}$/;
 const SYNC_MAX_BYTES = 32 * 1024 * 1024;
 
@@ -463,6 +505,7 @@ export default defineConfig({
     serveAppDatabases(),
     syncMailbox(),
     generateOnDemand(),
+    accentForward(),
     serviceWorkerPrecache(),
   ],
   define: {

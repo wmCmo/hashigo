@@ -1185,6 +1185,23 @@ words, the reason, and the measurement that settled it.
     KV is eventually consistent, so two devices at once can overshoot by a few: it caps a
     bill, it is not a meter. Pinned by `test/cloud-quota.test.ts`.
 
+87. **Everyone's 読み, 型 and OJAD come from the same pipeline: his laptop for him, Cloud
+    Run for everyone else.** 2026-12-20, Zach on a friend's card: *"and the ojad is not
+    even there..."*, then *"do you think we can let the cloud use my pc workflow...?"*, and
+    Cloud Run over a tunnel to his PC. `tools/accent_service.py` serves the laptop helper's
+    own `derive` and `sentence` in a container with the same pinned packages and his copy of
+    UniDic; locally it answered identically to the laptop helper. It refuses any request
+    without `X-Hashigo-Secret`. The Worker's `/accent/derive` and `/accent/sentences`
+    forward to `ACCENT_URL` with `ACCENT_SECRET`, 50 items at most; down or not set up,
+    they answer 503 `offline` and the app leaves the fields for a later open. The owner
+    is unchanged: his laptop helper, never the service (56). Friends now get his whole
+    単語 template (型, OJAD, かな主流 back), and 梯子 ships with 型 平板, a 例文 and its
+    OJAD line made by the pipeline. Two leaks this exposed, fixed for everyone: a
+    generator with an empty source shows nothing rather than `<<Translate>>`, and an
+    empty cloze (`{{<< Reference >>}}` with no Reference) shows nothing rather than `{{}}`.
+    Deploy steps: `tools/accent-service/README.md`. Pinned by `test/cloud-accent.test.ts`,
+    `test/empty-start.test.ts` and `test/generate.test.ts`.
+
 ## Ratified 2026-08-22 — small calls an agent had made without authority
 
 `OVERNIGHT.md` §4 (in `notes/archive/`) listed ten; five were settled by later
