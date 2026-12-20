@@ -22,7 +22,22 @@ const SYNC_ID = /^[a-z0-9][a-z0-9-]{5,63}$/;
 
 const MAX_BYTES = 24 * 1024 * 1024;
 
-const PREFIX = "payload:";
+/**
+ * Whose sync this is. Every device of one user merges every other device of that
+ * user, so the payload keys are scoped by user (roadmap 1/8, 2026-12-20). The
+ * owner's keys stay where they have always been — `payload:<device>` — so his
+ * live data is never moved; anyone else's live under `user:<id>:payload:`, which
+ * a `payload:` listing can never reach, and the other way round.
+ */
+export const OWNER = "owner";
+
+export const USER_ID = /^[a-z][a-z0-9-]{1,31}$/;
+
+export function payloadPrefix(user: string): string {
+  if (user === OWNER) return "payload:";
+  if (!USER_ID.test(user)) throw new Error(`not a user id: ${user}`);
+  return `user:${user}:payload:`;
+}
 
 const DELTA_SUFFIX = "~delta";
 
@@ -42,8 +57,8 @@ function isDeltaEntry(value: unknown): value is DeltaEntry & { delta: 1 } {
   );
 }
 
-async function readDeltas(env: Env, id: string): Promise<unknown[]> {
-  const body = await env.MAILBOX.get(`${PREFIX}${id}${DELTA_SUFFIX}`, "text");
+async function readDeltas(env: Env, prefix: string, id: string): Promise<unknown[]> {
+  const body = await env.MAILBOX.get(`${prefix}${id}${DELTA_SUFFIX}`, "text");
   if (body === null) return [];
   try {
     const parsed: unknown = JSON.parse(body);
@@ -53,8 +68,8 @@ async function readDeltas(env: Env, id: string): Promise<unknown[]> {
   }
 }
 
-async function writeDeltas(env: Env, id: string, entries: readonly unknown[]): Promise<PayloadMeta | null> {
-  const key = `${PREFIX}${id}${DELTA_SUFFIX}`;
+async function writeDeltas(env: Env, prefix: string, id: string, entries: readonly unknown[]): Promise<PayloadMeta | null> {
+  const key = `${prefix}${id}${DELTA_SUFFIX}`;
   if (entries.length === 0) {
     await env.MAILBOX.delete(key);
     return null;
@@ -137,7 +152,7 @@ interface PeerListing {
   delta?: { bytes: number; updatedAt: string; sha?: string };
 }
 
-async function listPeers(env: Env): Promise<PeerListing[]> {
+async function listPeers(env: Env, prefix: string): Promise<PeerListing[]> {
   const peers = new Map<string, PeerListing>();
   const entry = (id: string): PeerListing => {
     let peer = peers.get(id);
@@ -149,10 +164,10 @@ async function listPeers(env: Env): Promise<PeerListing[]> {
   };
   let cursor: string | undefined;
   do {
-    const page = await env.MAILBOX.list({ prefix: PREFIX, ...(cursor === undefined ? {} : { cursor }) });
+    const page = await env.MAILBOX.list({ prefix, ...(cursor === undefined ? {} : { cursor }) });
     for (const key of page.keys) {
       const meta = (key.metadata ?? {}) as Partial<PayloadMeta>;
-      const name = key.name.slice(PREFIX.length);
+      const name = key.name.slice(prefix.length);
       const bytes = typeof meta.bytes === "number" ? meta.bytes : 0;
       const updatedAt = typeof meta.updatedAt === "string" ? meta.updatedAt : new Date(0).toISOString();
       if (name.endsWith(DELTA_SUFFIX)) {
@@ -174,7 +189,11 @@ async function listPeers(env: Env): Promise<PeerListing[]> {
   return [...peers.values()];
 }
 
-export async function handle(request: Request, env: Env, preAuthorised = false): Promise<Response> {
+/**
+ * `user` is who the app Worker's cookie says is asking. A bearer-token caller
+ * (Zach's scripts, the standalone mailbox Worker) is always the owner.
+ */
+export async function handle(request: Request, env: Env, preAuthorised = false, user = OWNER): Promise<Response> {
   const cors = corsHeaders(request, env);
   const url = new URL(request.url);
 
@@ -190,6 +209,8 @@ export async function handle(request: Request, env: Env, preAuthorised = false):
     url.pathname.startsWith("/generated/");
   if (!known) return json(404, { error: "not found" }, cors);
   if (!preAuthorised && !authorised(request, env)) return json(401, { error: "unauthorised" }, cors);
+  if (!preAuthorised) user = OWNER;
+  const prefix = payloadPrefix(user);
 
   if (url.pathname === "/generate/") {
     if (request.method.toUpperCase() !== "POST") return json(405, { error: "POST only" }, cors);
@@ -209,6 +230,13 @@ export async function handle(request: Request, env: Env, preAuthorised = false):
     } catch (cause) {
       return json(502, { error: (cause as Error).message }, cors);
     }
+  }
+
+  // The generation cache is shared and content-addressed, so POST /generate/ is
+  // open to every user. Listing and reading it back by key is not: the records
+  // hold card words and sentences, and only the owner's scripts use it.
+  if (url.pathname.startsWith("/generated/") && user !== OWNER) {
+    return json(403, { error: "the generation cache is listed only for the owner" }, cors);
   }
 
   if (url.pathname === "/generated/") {
@@ -234,14 +262,14 @@ export async function handle(request: Request, env: Env, preAuthorised = false):
   const rest = url.pathname.slice("/sync/".length);
   const method = request.method.toUpperCase();
 
-  if (rest === "" && method === "GET") return json(200, { peers: await listPeers(env) }, cors);
+  if (rest === "" && method === "GET") return json(200, { peers: await listPeers(env, prefix) }, cors);
 
   if (rest.endsWith("/delta")) {
     const id = rest.slice(0, -"/delta".length);
     if (!SYNC_ID.test(id)) {
       return json(400, { error: "device id must match ^[a-z0-9][a-z0-9-]{5,63}$" }, cors);
     }
-    const key = `${PREFIX}${id}${DELTA_SUFFIX}`;
+    const key = `${prefix}${id}${DELTA_SUFFIX}`;
     if (method === "GET") {
       const { value: body, metadata } = await env.MAILBOX.getWithMetadata(key, "text");
       const sha = (metadata as Partial<PayloadMeta> | null)?.sha;
@@ -265,7 +293,7 @@ export async function handle(request: Request, env: Env, preAuthorised = false):
         return json(400, { error: "body is not JSON" }, cors);
       }
       if (!isDeltaEntry(incoming)) return json(400, { error: "body is not a sync delta" }, cors);
-      const held = await readDeltas(env, id);
+      const held = await readDeltas(env, prefix, id);
       const body = JSON.stringify(incoming);
       if (held.some((entry) => JSON.stringify(entry) === body)) {
         return json(200, { deviceId: id, entries: held.length, duplicate: true }, cors);
@@ -274,7 +302,7 @@ export async function handle(request: Request, env: Env, preAuthorised = false):
       if (new TextEncoder().encode(JSON.stringify(next)).length > MAX_DELTA_BYTES) {
         return json(413, { error: "deltas are full — send the full payload" }, cors);
       }
-      const meta = await writeDeltas(env, id, next);
+      const meta = await writeDeltas(env, prefix, id, next);
       return json(200, { deviceId: id, entries: next.length, sha: meta?.sha }, cors);
     }
     return json(405, { error: `${method} not allowed on a delta` }, cors);
@@ -285,7 +313,7 @@ export async function handle(request: Request, env: Env, preAuthorised = false):
   }
 
   if (method === "GET") {
-    const { value: body, metadata } = await env.MAILBOX.getWithMetadata(`${PREFIX}${rest}`, "text");
+    const { value: body, metadata } = await env.MAILBOX.getWithMetadata(`${prefix}${rest}`, "text");
     if (body === null) return json(404, { error: `no payload from ${rest}` }, cors);
     const sha = (metadata as Partial<PayloadMeta> | null)?.sha;
     return new Response(body, {
@@ -315,12 +343,12 @@ export async function handle(request: Request, env: Env, preAuthorised = false):
       return json(400, { error: "body is not JSON" }, cors);
     }
     const meta: PayloadMeta = { bytes, updatedAt: new Date().toISOString(), sha: await sha256Hex(body) };
-    await env.MAILBOX.put(`${PREFIX}${rest}`, body, { metadata: meta });
+    await env.MAILBOX.put(`${prefix}${rest}`, body, { metadata: meta });
     const covers = Number(request.headers.get("X-Covers-Mark") ?? "NaN");
     if (Number.isFinite(covers)) {
-      const held = await readDeltas(env, rest);
+      const held = await readDeltas(env, prefix, rest);
       const kept = held.filter((entry) => !isDeltaEntry(entry) || entry.mark > covers);
-      if (kept.length !== held.length) await writeDeltas(env, rest, kept);
+      if (kept.length !== held.length) await writeDeltas(env, prefix, rest, kept);
     }
     return json(200, { deviceId: rest, bytes, sha: meta.sha }, cors);
   }

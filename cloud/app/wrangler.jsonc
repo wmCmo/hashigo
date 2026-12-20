@@ -29,4 +29,5 @@
   }
   // SECRETS, set with `wrangler secret put`, never written here:
   //   UNLOCK_HASH, COOKIE_KEY, MAILBOX_TOKEN, GOOGLE_TTS_SECRET, ANTHROPIC_API_KEY
+  //   and optionally USERS (other users' passphrase hashes, decision 82)
 }

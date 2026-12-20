@@ -1112,6 +1112,22 @@ words, the reason, and the measurement that settled it.
     learned: *"we can just ignore learned or not learned, if i wanna know that i can add
     them later"*. It is its own request (~0.4 s on the laptop), filled in after the glance.
 
+82. **Each user's devices sync only with each other; the owner's keys never move.** 2026-12-20,
+    roadmap step 1/8 on the way to the friends beta. Before it, every device merged one
+    mailbox, so a friend's device would have pulled his whole collection and pushed their
+    reviews into it. Now the cookie names a user (`<user>.<expires>.<hmac>`) and the
+    mailbox keys are scoped by user: his stay `payload:<device>` exactly where they were,
+    anyone else's are `user:<id>:payload:<device>`, which a `payload:` listing never
+    reaches. Leaving his keys in place, rather than moving them under a new prefix, means
+    the step touches none of his live data. His old cookies (`<expires>.<hmac>`) read as
+    the owner, so no device of his is asked for the passphrase again. Other users come from
+    an optional `USERS` secret (id → SHA-256 of their passphrase) until accounts (2/8);
+    dropping a user from it locks their cookies out at once. A non-owner gets no seed (403:
+    they start empty, 3/8) and cannot list or read the generation cache, whose records hold
+    card words; `/generate/` stays shared because it is content-addressed. The bearer token
+    (his scripts, the tailnet mailbox) is always the owner. Pinned by
+    `test/cloud-users.test.ts`.
+
 ## Ratified 2026-08-22 — small calls an agent had made without authority
 
 `OVERNIGHT.md` §4 (in `notes/archive/`) listed ten; five were settled by later

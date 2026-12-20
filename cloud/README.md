@@ -18,11 +18,12 @@ from starting at all (reverted). Decision 49 had already retired "no cloud".
 |---|---|---|
 | app + seed + sync + generate | `https://hashigo.titan-zp4.workers.dev` (`cloud/app/`) | one origin; passphrase once per device → signed HttpOnly cookie; everything but `/ping` `/unlock` locked |
 | sync + generate for the TAILNET build | `https://hashigo-mailbox.titan-zp4.workers.dev` (`cloud/mailbox/`) | bearer token baked into the tailnet bundle only; same KV |
-| mailbox payloads, generations | KV `1d33ef525a084e5b852fb5cb78f72311` | `payload:<device>`, `gen:<key>` |
+| mailbox payloads, generations | KV `1d33ef525a084e5b852fb5cb78f72311` | the owner's `payload:<device>`, another user's `user:<id>:payload:<device>` (decision 82), `gen:<key>` shared |
 | seed files | R2 `hashigo-seed` | 674 MB audio store is ONE object via R2 multipart |
 
 **Secrets** (Worker secret store only): `MAILBOX_TOKEN`, `GOOGLE_TTS_SECRET`,
-`ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, and on `hashigo` also `UNLOCK_HASH` + `COOKIE_KEY`.
+`ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, and on `hashigo` also `UNLOCK_HASH` + `COOKIE_KEY`, plus the optional `USERS` (other users,
+`{"<id>":"<sha256 of their passphrase>"}`; absent means the owner alone — decision 82).
 **Text comes from Claude Sonnet 5.5 first** (decision 69, 2026-11-15): 例文 / emoji / translate
 lines are written by `claude-sonnet-5-5` (`HASHIGO_MODEL` overrides), and when Anthropic fails
 (529 overload, an outage) by `gemini-3.6-flash` (free tier, thinking HIGH; `HASHIGO_GEMINI_MODEL`

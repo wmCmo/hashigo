@@ -1,4 +1,4 @@
-import { handle as mailbox, type Env as MailboxEnv } from "../../mailbox/src/mailbox.js";
+import { OWNER, USER_ID, handle as mailbox, type Env as MailboxEnv } from "../../mailbox/src/mailbox.js";
 
 interface R2ObjectBodyLike {
   readonly body: ReadableStream<Uint8Array>;
@@ -34,6 +34,13 @@ export interface AppEnv extends MailboxEnv {
   readonly ASSETS: AssetsLike;
   readonly UNLOCK_HASH: string;
   readonly COOKIE_KEY: string;
+  /**
+   * Everyone but the owner (roadmap 1/8): a JSON object of user id → SHA-256 hex of
+   * that user's passphrase, e.g. `{"aki":"9f86d0…"}`. A secret, optional; absent or
+   * empty means the owner is the only user. Removing a user here locks out their
+   * cookies at once. Accounts and sign-in (2/8) replace it.
+   */
+  readonly USERS?: string;
 }
 
 const COOKIE = "hashigo_unlock";
@@ -67,21 +74,79 @@ function sameText(a: string, b: string): boolean {
   return diff === 0;
 }
 
-export async function makeCookie(env: AppEnv, now = Date.now()): Promise<string> {
+/** The users other than the owner, from the USERS secret. A malformed secret is no users, never an error page. */
+export function otherUsers(env: AppEnv): Map<string, string> {
+  const users = new Map<string, string>();
+  if (env.USERS === undefined || env.USERS.trim() === "") return users;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(env.USERS);
+  } catch {
+    return users;
+  }
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return users;
+  for (const [id, hash] of Object.entries(parsed as Record<string, unknown>)) {
+    if (id === OWNER || !USER_ID.test(id)) continue;
+    if (typeof hash !== "string" || !/^[0-9a-f]{64}$/.test(hash)) continue;
+    users.set(id, hash);
+  }
+  return users;
+}
+
+/** Whose passphrase this is: the owner's, another user's, or nobody's (null). */
+async function whosePassphrase(env: AppEnv, passphrase: string): Promise<string | null> {
+  if (passphrase === "") return null;
+  const hash = await sha256(passphrase);
+  if (env.UNLOCK_HASH !== "" && sameText(hash, env.UNLOCK_HASH)) return OWNER;
+  for (const [id, userHash] of otherUsers(env)) {
+    if (sameText(hash, userHash)) return id;
+  }
+  return null;
+}
+
+/**
+ * The cookie is `<user>.<expires>.<hmac of "user.expires">`. A cookie made before
+ * users existed is `<expires>.<hmac of "expires">` and is the owner's — his
+ * devices hold 400-day cookies of that shape and must not be asked again.
+ */
+export async function makeCookie(env: AppEnv, now = Date.now(), user = OWNER): Promise<string> {
   const expires = now + COOKIE_DAYS * 24 * 60 * 60 * 1000;
-  const value = `${expires}.${await hmac(env.COOKIE_KEY, String(expires))}`;
+  const signed = `${user}.${expires}`;
+  const value = `${signed}.${await hmac(env.COOKIE_KEY, signed)}`;
   return `${COOKIE}=${value}; Path=/; Max-Age=${COOKIE_DAYS * 24 * 60 * 60}; HttpOnly; Secure; SameSite=Lax`;
 }
 
-export async function unlocked(request: Request, env: AppEnv, now = Date.now()): Promise<boolean> {
-  if (env.COOKIE_KEY === "" || env.UNLOCK_HASH === "") return false;
+/** Who the request's cookie unlocks, or null when it unlocks nothing. */
+export async function cookieUser(request: Request, env: AppEnv, now = Date.now()): Promise<string | null> {
+  if (env.COOKIE_KEY === "" || env.UNLOCK_HASH === "") return null;
   const cookies = request.headers.get("Cookie") ?? "";
   const match = cookies.split(/;\s*/).find((part) => part.startsWith(`${COOKIE}=`));
-  if (match === undefined) return false;
-  const [expires, signature] = match.slice(COOKIE.length + 1).split(".");
-  if (expires === undefined || signature === undefined) return false;
-  if (!(Number(expires) > now)) return false;
-  return sameText(signature, await hmac(env.COOKIE_KEY, expires));
+  if (match === undefined) return null;
+  const parts = match.slice(COOKIE.length + 1).split(".");
+  let user: string;
+  let expires: string | undefined;
+  let signature: string | undefined;
+  let signed: string;
+  if (parts.length === 2) {
+    [expires, signature] = parts;
+    user = OWNER;
+    signed = expires ?? "";
+  } else if (parts.length === 3) {
+    user = parts[0] as string;
+    [, expires, signature] = parts;
+    signed = `${user}.${expires ?? ""}`;
+  } else {
+    return null;
+  }
+  if (expires === undefined || signature === undefined) return null;
+  if (!(Number(expires) > now)) return null;
+  if (!sameText(signature, await hmac(env.COOKIE_KEY, signed))) return null;
+  if (user !== OWNER && !otherUsers(env).has(user)) return null;
+  return user;
+}
+
+export async function unlocked(request: Request, env: AppEnv, now = Date.now()): Promise<boolean> {
+  return (await cookieUser(request, env, now)) !== null;
 }
 
 const UNLOCK_PAGE = (message: string): string => `<!doctype html>
@@ -118,10 +183,9 @@ async function unlock(request: Request, env: AppEnv): Promise<Response> {
   if (request.method !== "POST") return html(405, UNLOCK_PAGE("Enter the passphrase."));
   const form = await request.formData().catch(() => null);
   const passphrase = String(form?.get("passphrase") ?? "").trim();
-  if (passphrase === "" || env.UNLOCK_HASH === "" || !sameText(await sha256(passphrase), env.UNLOCK_HASH)) {
-    return html(401, UNLOCK_PAGE("That was not it. Try again."));
-  }
-  return new Response(null, { status: 303, headers: { Location: "/", "Set-Cookie": await makeCookie(env) } });
+  const user = await whosePassphrase(env, passphrase);
+  if (user === null) return html(401, UNLOCK_PAGE("That was not it. Try again."));
+  return new Response(null, { status: 303, headers: { Location: "/", "Set-Cookie": await makeCookie(env, Date.now(), user) } });
 }
 
 function seedType(name: string): string {
@@ -196,7 +260,8 @@ export async function handleApp(request: Request, env: AppEnv): Promise<Response
   if (url.pathname.startsWith("/admin/multipart/")) return multipart(request, env, url);
   if (request.method === "GET" && isPublicAsset(url.pathname)) return env.ASSETS.fetch(request);
 
-  if (!(await unlocked(request, env))) {
+  const user = await cookieUser(request, env);
+  if (user === null) {
     const navigating = request.headers.get("Sec-Fetch-Mode") === "navigate" || request.headers.get("Accept")?.includes("text/html");
     if (navigating && request.method === "GET") return Response.redirect(new URL("/unlock", url).toString(), 303);
     return new Response(JSON.stringify({ error: "locked — open the app and enter the passphrase" }), {
@@ -206,10 +271,20 @@ export async function handleApp(request: Request, env: AppEnv): Promise<Response
   }
 
   if (url.pathname.startsWith("/sync/") || url.pathname === "/generate/" || url.pathname.startsWith("/generated/")) {
-    return mailbox(request, env, true);
+    return mailbox(request, env, true, user);
   }
   const seedMatch = SEED_NAME.exec(url.pathname);
-  if (seedMatch !== null && request.method === "GET") return seed(seedMatch[1] as string, env);
+  if (seedMatch !== null && request.method === "GET") {
+    // The seed is the owner's collection. Another user starts empty (3/8); until
+    // then their first run stops here rather than loading his cards.
+    if (user !== OWNER) {
+      return new Response(JSON.stringify({ error: "the seed is the owner's collection — this account starts empty" }), {
+        status: 403,
+        headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
+      });
+    }
+    return seed(seedMatch[1] as string, env);
+  }
   return env.ASSETS.fetch(request);
 }
 
