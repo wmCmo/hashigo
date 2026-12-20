@@ -149,6 +149,14 @@ el("bootversion").textContent = versionLabel();
 const readingButton = el<HTMLButtonElement>("readingtoggle");
 const doneView = el("done");
 const doneText = el("donetext");
+const doneHead = el("donehead");
+const firstCardButton = el<HTMLButtonElement>("firstcard");
+/** Set at boot: the collection held no card at all (a new user, decision 83). */
+let collectionEmpty = false;
+firstCardButton.addEventListener("click", () => {
+  openSidebar();
+  el("sidebar").querySelector<HTMLInputElement>(".newcard-title")?.focus();
+});
 
 const climb = mountClimb(
   document.getElementById("climbmark") as unknown as SVGSVGElement,
@@ -352,9 +360,14 @@ async function showCardAt(): Promise<void> {
     releaseCard();
     reviewView.hidden = true;
     doneView.hidden = false;
-    doneText.textContent =
-      `${reply.progress.answeredToday} answered · ${reply.progress.reasksQueued} shown again`;
-    void climb.step();
+    const welcoming =
+      collectionEmpty && reply.progress.answeredToday === 0 && reply.progress.plannedToday === 0;
+    firstCardButton.hidden = !welcoming;
+    doneHead.textContent = welcoming ? "welcome to hashigo" : "congrats, one rung up";
+    doneText.textContent = welcoming
+      ? "your collection is empty. make a card, and it joins your reviews the next time you open hashigo."
+      : `${reply.progress.answeredToday} answered · ${reply.progress.reasksQueued} shown again`;
+    if (!welcoming) void climb.step();
     void endLateNight();
     return;
   }
@@ -1947,6 +1960,7 @@ async function boot(): Promise<void> {
     line("opening the database…", "step");
     const opened = await ask<"open">({ kind: "open", reimport: false });
     if (!opened.cardsWerePresent || opened.imported > 0) forgetMergedPeers();
+    collectionEmpty = opened.cards === 0;
     line(
       `sqlite ${opened.sqliteVersion} · schema v${opened.schemaVersion} · ` +
         `${opened.cards.toLocaleString()} cards · ${opened.reviews.toLocaleString()} reviews · ` +
@@ -1961,6 +1975,8 @@ async function boot(): Promise<void> {
     checkEviction(opened);
     await checkPersistence();
     await bootSync();
+    // A new user's second device opens empty and then takes in the first one's cards.
+    if (collectionEmpty) collectionEmpty = (await ask<"decks">({ kind: "decks" })).cards === 0;
     stopClimb();
     bootView.hidden = true;
     reviewView.hidden = false;

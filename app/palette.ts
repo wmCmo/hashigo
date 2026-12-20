@@ -1,4 +1,5 @@
 import type { BrowseHit, DeckBrief } from "./protocol.js";
+import { STARTER_TEMPLATE_ID } from "../src/cards/starter.js";
 import { prependIcon } from "./icons.js";
 import { bareLayer, closeIfTop, layers, pushLayer } from "./layers.js";
 import { shell } from "./shell.js";
@@ -233,6 +234,12 @@ export function fillNewCardChoices(decks: readonly DeckBrief[]): void {
       option.value = entry.id;
       option.textContent = `${entry.name} · ${entry.fields} fields`;
       newCardTemplate.appendChild(option);
+    }
+    // A new user's starter template is the choice, not "no template", whose card
+    // shows nothing but its title's absence (decision 83). The owner has no
+    // starter template, so his form is as it was.
+    if (templateChoices.some((entry) => entry.id === STARTER_TEMPLATE_ID)) {
+      newCardTemplate.value = STARTER_TEMPLATE_ID;
     }
   }
 }

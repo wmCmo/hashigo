@@ -270,6 +270,13 @@ export async function handleApp(request: Request, env: AppEnv): Promise<Response
     });
   }
 
+  if (url.pathname === "/whoami") {
+    // Read by the app at boot: anyone but the owner starts from an empty
+    // collection instead of his seed (decision 83).
+    return new Response(JSON.stringify({ user, owner: user === OWNER }), {
+      headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
+    });
+  }
   if (url.pathname.startsWith("/sync/") || url.pathname === "/generate/" || url.pathname.startsWith("/generated/")) {
     return mailbox(request, env, true, user);
   }

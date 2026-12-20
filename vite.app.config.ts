@@ -277,7 +277,40 @@ function serviceWorkerPrecache(): Plugin {
   };
 }
 
-const SYNC_DIR = resolve(root, "build/sync");
+/**
+ * `HASHIGO_DEV_USER=<id>` makes the dev server play a user other than the owner
+ * (decision 83): `/whoami` says so, the app starts empty, and sync goes to its own
+ * folder so it can never merge the owner's dev payloads. Use it on a port whose
+ * origin has never held his database, e.g. `--port 5299`.
+ */
+const DEV_USER = (process.env["HASHIGO_DEV_USER"] ?? "").trim();
+const SYNC_DIR = resolve(root, DEV_USER === "" ? "build/sync" : `build/sync-user-${DEV_USER.replace(/[^a-z0-9-]/g, "")}`);
+
+function whoami(): Plugin {
+  const handler = (
+    request: { url?: string | undefined },
+    response: { statusCode: number; setHeader(name: string, value: string): void; end(body?: string): void },
+    next: () => void,
+  ): void => {
+    if ((request.url ?? "").split("?")[0] !== "/whoami" || DEV_USER === "") {
+      next();
+      return;
+    }
+    response.statusCode = 200;
+    response.setHeader("Content-Type", "application/json; charset=utf-8");
+    response.setHeader("Cache-Control", "no-store");
+    response.end(JSON.stringify({ user: DEV_USER, owner: false }));
+  };
+  return {
+    name: "hashigo-whoami",
+    configureServer(server) {
+      server.middlewares.use(handler as never);
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use(handler as never);
+    },
+  };
+}
 const SYNC_ID = /^[a-z0-9][a-z0-9-]{5,63}$/;
 const SYNC_MAX_BYTES = 32 * 1024 * 1024;
 
@@ -323,6 +356,12 @@ function syncMailbox(): Plugin {
       return;
     }
 
+    // This laptop mailbox keeps no deltas; a 404 sends the app to a full payload,
+    // where a 400 made every push after the first one fail.
+    if (rest.endsWith("/delta")) {
+      send(404, { error: "the dev mailbox keeps no deltas — send the full payload" });
+      return;
+    }
     if (!SYNC_ID.test(rest)) {
       send(400, { error: "device id must match ^[a-z0-9][a-z0-9-]{5,63}$" });
       return;
@@ -418,6 +457,7 @@ export default defineConfig({
   plugins: [
     requestLog(),
     ping(),
+    whoami(),
     missingAssetsAre404(),
     keepRecentAssets(),
     serveAppDatabases(),

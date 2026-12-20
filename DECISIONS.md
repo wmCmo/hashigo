@@ -1128,6 +1128,21 @@ words, the reason, and the measurement that settled it.
     (his scripts, the tailnet mailbox) is always the owner. Pinned by
     `test/cloud-users.test.ts`.
 
+83. **A user other than the owner starts from an empty collection.** 2026-12-20, Zach:
+    *"then can't we do the onboarding now...?"* — roadmap 3/8 pulled forward to ship with
+    82. At boot the app asks the Worker `/whoami`; only an explicit `{"owner": false}`
+    starts empty (no seed fetched, the schema applied to a fresh database), so a network
+    error, the dev server and the tailnet build keep the owner's seed path exactly as it
+    was. The empty collection gets one deck, *My cards*, and one template, *Basic*
+    (Front / Back), with FIXED ids (`src/cards/starter.ts`): sync carries cards and
+    templates but not deck rows, so each new device must make the very same deck for its
+    cards to travel. The done screen greets an empty collection with *welcome to hashigo*
+    and a *make your first card* button that opens the new-card form, where Basic is
+    preselected. Not yet: decks a new user makes do not reach their other devices (their
+    cards are dropped there); a Japanese starter template; the editor's hint still names
+    単語 and 言葉. `HASHIGO_DEV_USER=<id>` plays a new user on the dev server, with its
+    own sync folder. Pinned by `test/empty-start.test.ts` and `test/cloud-users.test.ts`.
+
 ## Ratified 2026-08-22 — small calls an agent had made without authority
 
 `OVERNIGHT.md` §4 (in `notes/archive/`) listed ten; five were settled by later

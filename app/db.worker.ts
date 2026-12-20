@@ -57,6 +57,9 @@ import {
 import { searchCards } from "../src/search/index.js";
 import { refreshSearchText } from "../src/generate/index.js";
 import { refreshCardTags } from "../src/cards/tags.js";
+import { addStarterContent } from "../src/cards/starter.js";
+import schemaSql from "../src/schema/schema.sql?raw";
+import viewsSql from "../src/schema/views.sql?raw";
 import { collect, collectGlance, compareDeckPaths, renderDashboard } from "../src/dashboard/index.js";
 import { priorityLine, priorityOutlook } from "../src/dashboard/priority-outlook.js";
 import {
@@ -175,6 +178,7 @@ const STORE_URL = "/hashigo-app-blobs.db";
 const GEN_URL = "/hashigo-app-gen.db";
 const FIELDS_URL = "/hashigo-app-fields.db";
 const SEED_URL = "/hashigo-app.json";
+const WHOAMI_URL = "/whoami";
 
 let cards: BrowserDb | null = null;
 let payloads: BrowserDb | null = null;
@@ -397,6 +401,40 @@ async function applyGenerations(fetched: boolean): Promise<number> {
   }
 }
 
+/**
+ * Whether this device belongs to a user other than the owner, who starts from an
+ * empty collection instead of the owner's seed (roadmap 3/8, decision 83). Only
+ * an explicit `{"owner": false}` from the Worker counts: a network error, the
+ * dev server or the tailnet build (which answer with the app's page, or nothing)
+ * mean the owner's seed path, exactly as before.
+ */
+async function startsEmpty(): Promise<boolean> {
+  try {
+    const response = await fetch(WHOAMI_URL, { cache: "no-store" });
+    if (!response.ok) return false;
+    const body = (await response.json()) as { owner?: unknown };
+    return body.owner === false;
+  } catch {
+    return false;
+  }
+}
+
+async function openEmpty(request: OpenRequest, cardsWerePresent: boolean): Promise<void> {
+  log("this account starts from an empty collection — no seed is fetched", "step");
+  cards ??= await openDatabaseBrowser({
+    filename: CARD_DB,
+    schema: [
+      { name: "schema.sql", sql: schemaSql },
+      { name: "views.sql", sql: viewsSql },
+    ],
+  });
+  payloads ??= await openDatabaseBrowser({ filename: STORE_DB, applySchema: false });
+  store ??= new SqliteBlobStore(payloads);
+  const starter = addStarterContent(cards);
+  if (starter.deck || starter.template) log("  made the starter deck and template", "good");
+  await finishOpen(request, 0, cardsWerePresent, true);
+}
+
 async function open(request: OpenRequest): Promise<void> {
   log(`sqlite ${await sqliteVersion()}`);
   await installPool();
@@ -405,6 +443,11 @@ async function open(request: OpenRequest): Promise<void> {
   const present = await databaseFilesInOpfs();
   const cardsWerePresent = present.includes(CARD_DB);
   const storeWasPresent = present.includes(STORE_DB);
+
+  if (await startsEmpty()) {
+    await openEmpty(request, cardsWerePresent);
+    return;
+  }
 
   let reimport = request.reimport;
   let refetchStore = request.reimport;
@@ -520,6 +563,16 @@ async function open(request: OpenRequest): Promise<void> {
 
   await applyGenerations(refetchGen);
   await applyLocalFields();
+  await finishOpen(request, imported, cardsWerePresent, false);
+}
+
+async function finishOpen(
+  request: OpenRequest,
+  imported: number,
+  cardsWerePresent: boolean,
+  emptyStart: boolean,
+): Promise<void> {
+  if (cards === null || payloads === null) throw new Error("finishOpen before the databases are open");
   try {
     const tagged = (
       cards.prepare("SELECT DISTINCT card_id FROM card_field_values WHERE instr(value, '#') > 0").all() as {
@@ -540,7 +593,7 @@ async function open(request: OpenRequest): Promise<void> {
   const storeRows = Number(
     (payloads.prepare("SELECT count(*) AS n FROM blob_payloads").get() as { n: number }).n,
   );
-  if (cardCount === 0) {
+  if (cardCount === 0 && !emptyStart) {
     throw new Error(
       "the card database opened but holds 0 cards. That is a bad bootstrap file, " +
         "not an empty session — refusing to start a review over nothing.",

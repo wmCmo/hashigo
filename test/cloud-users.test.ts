@@ -232,3 +232,12 @@ describe("the USERS secret and the cookie", () => {
     expect([...mixed.keys()]).toEqual(["aki"]);
   });
 });
+
+describe("/whoami tells the app whether to start empty (decision 83)", () => {
+  it("says owner for him, not for anyone else, and nothing without a cookie", async () => {
+    const e = env();
+    expect(await (await call(e, await unlock(e, OWNER_PASS), "GET", "/whoami")).json()).toEqual({ user: "owner", owner: true });
+    expect(await (await call(e, await unlock(e, AKI_PASS), "GET", "/whoami")).json()).toEqual({ user: "aki", owner: false });
+    expect((await handleApp(new Request(`${BASE}/whoami`), e)).status).toBe(401);
+  });
+});
