@@ -1156,6 +1156,10 @@ words, the reason, and the measurement that settled it.
     account a device holds is remembered in `localStorage["hashigo.account"]`; booting as a
     different account stops at *This device holds X's cards* and never opens, merges or
     uploads them. Pinned by `test/cloud-users.test.ts` (Google sign-in).
+    No sign-in without Google, for now: 2026-12-20, Zach weighed a server-issued passphrase
+    and email + password, then *"let's just keep it limited to google lol"*. Both need a
+    per-account cap on paid generation, and email + password also a reset email and slow
+    hashing; Testing mode already keeps strangers out.
 
 ## Ratified 2026-08-22 — small calls an agent had made without authority
 
