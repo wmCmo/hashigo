@@ -226,6 +226,16 @@ describe("expanding a valueless generator field into the AST", () => {
     expect(result.generations[0]?.request?.text).toBe("橋");
   });
 
+  it("shows nothing, not <<Speech>>, while its source is still empty — a 例文 not yet generated", () => {
+    const card = resolveCard({ id: "c", values: {} }, template, { pendingGenerators: true });
+    const bound = expandGeneratorFields(card.sides, { fields, values: new Map() });
+    expect(bound.expanded).toEqual([]);
+    const result = renderResolvedCard({ ...card, sides: bound.sides }, { document: memoryDocument() });
+    expect(serialise(result.root)).not.toContain("&lt;&lt;");
+    expect(serialise(result.root)).not.toContain("Speech");
+    expect(result.diagnostics.map((d) => d.kind)).not.toContain("field-unresolved");
+  });
+
   it("cannot forge markup out of a field value", () => {
     const values = new Map([["word", "</speech><script>alert(1)</script>"]]);
     const card = resolveCard({ id: "c", values: Object.fromEntries(values) }, template, {

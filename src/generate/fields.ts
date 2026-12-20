@@ -214,7 +214,14 @@ export function expandGeneratorFields(
       const field = byName.get(node.name);
       if (field === undefined || !isGeneratorType(field.type)) return node;
       const request = fieldGenerationRequest(field, context);
-      if (request === null) return node;
+      // A generator with nothing to work from yet — a Translate or Audio of a 例文
+      // that has not been generated (failed, capped, offline, no key) — shows
+      // nothing, never its raw `<<Translate>>` placeholder at display size. It
+      // fills in when its source does. A generator type with no blob kind keeps
+      // the placeholder: that one is a real template problem to see.
+      if (request === null) {
+        return FIELD_TYPE_BLOB_KIND[field.type] === undefined ? node : ({ kind: "text", text: "" } as Node);
+      }
       expanded.push(request);
       const built = generatorElement(request);
       for (const name of built.dropped) divergent.push(`${request.fieldName}/${name}`);
