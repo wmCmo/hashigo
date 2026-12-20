@@ -1,5 +1,5 @@
 import type { BrowseHit, DeckBrief } from "./protocol.js";
-import { STARTER_TEMPLATE_ID } from "../src/cards/starter.js";
+import { STARTER_TEMPLATE_ID, STARTER_WORD_DECK_ID, STARTER_WORD_TEMPLATE_ID } from "../src/cards/starter.js";
 import { prependIcon } from "./icons.js";
 import { bareLayer, closeIfTop, layers, pushLayer } from "./layers.js";
 import { shell } from "./shell.js";
@@ -224,6 +224,8 @@ export function fillNewCardChoices(decks: readonly DeckBrief[]): void {
       option.textContent = entry.path;
       newCardDeck.appendChild(option);
     }
+    // With the Japanese start, a new card goes to 日本語/単語 unless chosen otherwise.
+    if (decks.some((entry) => entry.id === STARTER_WORD_DECK_ID)) newCardDeck.value = STARTER_WORD_DECK_ID;
   }
   if (newCardTemplate !== null) {
     const none = newCardTemplate.firstElementChild;
@@ -237,9 +239,11 @@ export function fillNewCardChoices(decks: readonly DeckBrief[]): void {
     }
     // A new user's starter template is the choice, not "no template", whose card
     // shows nothing but its title's absence (decision 83). The owner has no
-    // starter template, so his form is as it was.
-    if (templateChoices.some((entry) => entry.id === STARTER_TEMPLATE_ID)) {
-      newCardTemplate.value = STARTER_TEMPLATE_ID;
-    }
+    // starter template, so his form is as it was. The starter 単語 template comes
+    // first when the Japanese start is there (decision 85).
+    const starter = [STARTER_WORD_TEMPLATE_ID, STARTER_TEMPLATE_ID].find((id) =>
+      templateChoices.some((entry) => entry.id === id),
+    );
+    if (starter !== undefined) newCardTemplate.value = starter;
   }
 }

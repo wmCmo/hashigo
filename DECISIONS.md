@@ -1161,6 +1161,19 @@ words, the reason, and the measurement that settled it.
     per-account cap on paid generation, and email + password also a reset email and slow
     hashing; Testing mode already keeps strangers out.
 
+85. **A new user starts with 梯 → 子 → 梯子, the chain on day one.** 2026-12-20, Zach:
+    *"it would be interesting if the first card is seeded as 梯子, with our chain rule"*,
+    then *"yes please"* to the plan. An empty collection now gets 日本語/漢字 and
+    日本語/単語 (reverse on, as his), his 漢字 template, his 単語 template less 型, OJAD and
+    かな主流 (his laptop helper fills those), Basic (decision 83), and three cards: 梯 and
+    子 as 漢字, 梯子 as 単語 with 読み はしご, Reading on and a Reference linking both, so
+    decision 74 serves 梯 and 子 first and 梯子 once both have a review. *My cards* is no
+    longer made. Every id is fixed (`src/cards/starter.ts`), so each of a user's devices
+    seeds the same rows and sync merges them; a setting `starter.japanese` marks it done,
+    so a starter card the user deletes is not put back on that device. It runs only on a
+    collection holding nothing but starter decks and Basic, never the owner's. The
+    new-card form preselects 日本語/単語 and 単語. Pinned by `test/empty-start.test.ts`.
+
 ## Ratified 2026-08-22 — small calls an agent had made without authority
 
 `OVERNIGHT.md` §4 (in `notes/archive/`) listed ten; five were settled by later
