@@ -41,6 +41,7 @@ import {
 } from "./sidebar.js";
 import { openGalleryFromUrl } from "./gallery.js";
 import { openPalette } from "./palette.js";
+import { checkDevice, showDeviceGuard, whoami } from "./account.js";
 import { provideShell } from "./shell.js";
 import { line, say } from "./ui.js";
 import { openVoiceDialog } from "./voice-dialog.js";
@@ -1958,6 +1959,11 @@ function watchForNewDay(plannedOn: string): void {
 async function boot(): Promise<void> {
   try {
     if (await maybeReset()) return;
+    const device = checkDevice(await whoami());
+    if (device.kind === "other") {
+      showDeviceGuard(bootView, device);
+      return;
+    }
     line("opening the database…", "step");
     const opened = await ask<"open">({ kind: "open", reimport: false });
     if (!opened.cardsWerePresent || opened.imported > 0) forgetMergedPeers();

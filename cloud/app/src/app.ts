@@ -41,6 +41,15 @@ export interface AppEnv extends MailboxEnv {
    * cookies at once. Accounts and sign-in (2/8) replace it.
    */
   readonly USERS?: string;
+  /** Google sign-in (roadmap 2/8, decision 84). Both absent: no Google button. */
+  readonly GOOGLE_CLIENT_ID?: string;
+  readonly GOOGLE_CLIENT_SECRET?: string;
+  /**
+   * Optional JSON object of Google email → user id, e.g. `{"me@gmail.com":"owner"}`.
+   * Any other verified email Google lets through (in Testing mode, only the test
+   * users) gets a user id made from its hash, `g-<16 hex>`.
+   */
+  readonly GOOGLE_USERS?: string;
 }
 
 const COOKIE = "hashigo_unlock";
@@ -141,7 +150,7 @@ export async function cookieUser(request: Request, env: AppEnv, now = Date.now()
   if (expires === undefined || signature === undefined) return null;
   if (!(Number(expires) > now)) return null;
   if (!sameText(signature, await hmac(env.COOKIE_KEY, signed))) return null;
-  if (user !== OWNER && !otherUsers(env).has(user)) return null;
+  if (user !== OWNER && !otherUsers(env).has(user) && !googleKnows(env, user)) return null;
   return user;
 }
 
@@ -149,27 +158,66 @@ export async function unlocked(request: Request, env: AppEnv, now = Date.now()):
   return (await cookieUser(request, env, now)) !== null;
 }
 
-const UNLOCK_PAGE = (message: string): string => `<!doctype html>
+const MARK_SVG = `<svg class="mark" viewBox="0 0 100 100" aria-hidden="true">
+<g fill="none" stroke="currentColor" stroke-width="10" stroke-linecap="round"><path d="M16 87L27.5 32"/><path d="M84 87L72.5 32"/></g>
+<g fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round"><path d="M18.09 77H81.91"/><path d="M22.27 57H77.73"/><path d="M25.83 40H74.17"/></g>
+<path d="M31.47 13H68.53" fill="none" stroke="var(--accent)" stroke-width="9" stroke-linecap="round"/></svg>`;
+
+function escapeHtml(text: string): string {
+  return text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+}
+
+/**
+ * The sign-in page (decision 84, after the mock of 2026-12-20). Google first when
+ * it is configured; the passphrase stays, folded under "I have a passphrase", for
+ * the owner and his scripts. `message` is plain text; it is escaped here.
+ */
+const UNLOCK_PAGE = (message: string, google = false, passphraseOpen = !google): string => `<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>hashigo</title>
+<title>sign in · hashigo</title>
 <style>
-  :root { color-scheme: light dark; --ink:#1b1b1b; --paper:#f6f3ec; --line:#cfc8b8; --indigo:#1b3b6f; }
-  @media (prefers-color-scheme: dark) { :root { --ink:#ece7dc; --paper:#161512; --line:#3a372f; --indigo:#8fb0e8; } }
-  body { margin:0; min-height:100vh; display:grid; place-items:center; background:var(--paper); color:var(--ink);
-         font: 16px/1.5 system-ui, sans-serif; }
-  form { width:min(22rem, calc(100vw - 32px)); display:grid; gap:12px; }
-  h1 { font-size:1.4rem; margin:0; }
-  input, button { font:inherit; padding:12px; border:1px solid var(--line); background:transparent; color:var(--ink); }
-  button { background:var(--indigo); color:var(--paper); border-color:var(--indigo); }
-  p { margin:0; font-size:.9rem; opacity:.8; }
+  :root { color-scheme: light dark; --ink:#3a3a3a; --strong:#262626; --ink2:#686868; --canvas:#f2f2f2; --sunk:#ebebeb; --card:#fcfcfc; --accent:#1f5fe0; --danger:#a8261b; }
+  @media (prefers-color-scheme: dark) { :root { --ink:#e8e8e8; --strong:#ffffff; --ink2:#adadad; --canvas:#262626; --sunk:#3d3d3d; --card:#323232; --accent:#5b8cff; --danger:#ff8f80; } }
+  * { box-sizing: border-box; }
+  body { margin:0; min-height:100vh; display:flex; justify-content:center; background:var(--canvas); color:var(--ink);
+         font: 16px/1.5 "Hanken Grotesk", "Noto Sans JP", system-ui, sans-serif; }
+  main { width:min(26rem, 100%); min-height:100vh; padding:96px 24px 40px; display:flex; flex-direction:column; gap:32px; }
+  .mark { width:72px; height:72px; color:var(--ink); }
+  h1 { margin:0; font-size:40px; line-height:1.05; font-weight:800; letter-spacing:-0.03em; color:var(--strong); }
+  .lead { margin:8px 0 0; font-size:17px; color:var(--ink2); }
+  .actions { margin-top:auto; display:flex; flex-direction:column; gap:12px; }
+  .button { display:flex; align-items:center; justify-content:center; gap:12px; height:56px; border:0; border-radius:999px;
+            font:inherit; font-size:17px; font-weight:700; text-decoration:none; cursor:pointer; }
+  .primary { background:var(--ink); color:var(--card); }
+  .secondary { background:var(--sunk); color:var(--ink); }
+  details summary { list-style:none; text-align:center; padding:12px; color:var(--ink2); cursor:pointer; font-weight:600; }
+  details summary::-webkit-details-marker { display:none; }
+  form { display:flex; flex-direction:column; gap:12px; }
+  input { height:56px; border:0; border-radius:999px; padding:0 24px; background:var(--sunk); color:var(--ink); font:inherit; }
+  .said { margin:0; font-size:15px; color:var(--danger); }
+  .small { margin:0; font-size:14px; color:var(--ink2); }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
 </style></head>
-<body><form method="post" action="/unlock">
-  <h1>hashigo</h1>
-  <p>${message}</p>
-  <input type="password" name="passphrase" autocomplete="current-password" autofocus aria-label="passphrase">
-  <button type="submit">unlock</button>
-</form></body></html>`;
+<body><main>
+  <div>
+    ${MARK_SVG}
+    <h1>hashigo</h1>
+    <p class="lead">Sign in to keep your cards and reviews on every device.</p>
+  </div>
+  <div class="actions">
+    ${message === "" ? "" : `<p class="said" role="alert">${escapeHtml(message)}</p>`}
+    ${google ? `<a class="button primary" href="/auth/google">continue with Google</a>` : ""}
+    <details${passphraseOpen ? " open" : ""}>
+      <summary>I have a passphrase</summary>
+      <form method="post" action="/unlock">
+        <input type="password" name="passphrase" autocomplete="current-password" aria-label="passphrase" placeholder="passphrase">
+        <button class="button secondary" type="submit">unlock</button>
+      </form>
+    </details>
+  </div>
+  <p class="small">Hashigo is invite-only during the beta.</p>
+</main></body></html>`;
 
 function html(status: number, body: string, extra: Record<string, string> = {}): Response {
   return new Response(body, {
@@ -178,13 +226,38 @@ function html(status: number, body: string, extra: Record<string, string> = {}):
   });
 }
 
+/** A user Google sign-in can have made: a hashed `g-` id, or one the GOOGLE_USERS map names. */
+function googleKnows(env: AppEnv, user: string): boolean {
+  if (!googleOn(env)) return false;
+  if (/^g-[0-9a-f]{16}$/.test(user)) return true;
+  try {
+    return Object.values(JSON.parse(env.GOOGLE_USERS ?? "{}") as Record<string, unknown>).includes(user);
+  } catch {
+    return false;
+  }
+}
+
+function googleOn(env: AppEnv): boolean {
+  return (env.GOOGLE_CLIENT_ID ?? "") !== "" && (env.GOOGLE_CLIENT_SECRET ?? "") !== "";
+}
+
+const SIGN_IN_ERRORS: Readonly<Record<string, string>> = {
+  google: "Google sign-in didn't finish. Try again.",
+  unverified: "That Google account has no verified email.",
+  "signed-out": "",
+};
+
 async function unlock(request: Request, env: AppEnv): Promise<Response> {
-  if (request.method === "GET") return html(200, UNLOCK_PAGE("Enter the passphrase once on this device."));
-  if (request.method !== "POST") return html(405, UNLOCK_PAGE("Enter the passphrase."));
+  const google = googleOn(env);
+  if (request.method === "GET") {
+    const said = SIGN_IN_ERRORS[new URL(request.url).searchParams.get("error") ?? ""] ?? "";
+    return html(200, UNLOCK_PAGE(said, google));
+  }
+  if (request.method !== "POST") return html(405, UNLOCK_PAGE("", google));
   const form = await request.formData().catch(() => null);
   const passphrase = String(form?.get("passphrase") ?? "").trim();
   const user = await whosePassphrase(env, passphrase);
-  if (user === null) return html(401, UNLOCK_PAGE("That was not it. Try again."));
+  if (user === null) return html(401, UNLOCK_PAGE("That was not it. Try again.", google, true));
   return new Response(null, { status: 303, headers: { Location: "/", "Set-Cookie": await makeCookie(env, Date.now(), user) } });
 }
 
@@ -244,6 +317,127 @@ async function multipart(request: Request, env: AppEnv, url: URL): Promise<Respo
   return new Response("unknown action", { status: 404 });
 }
 
+const OAUTH_COOKIE = "hashigo_oauth";
+const GOOGLE_AUTH = "https://accounts.google.com/o/oauth2/v2/auth";
+const GOOGLE_TOKEN = "https://oauth2.googleapis.com/token";
+
+function cookieValue(request: Request, name: string): string | null {
+  const part = (request.headers.get("Cookie") ?? "").split(/;\s*/).find((p) => p.startsWith(`${name}=`));
+  return part === undefined ? null : part.slice(name.length + 1);
+}
+
+function redirect(location: string, cookies: readonly string[] = []): Response {
+  const headers = new Headers({ Location: location, "Cache-Control": "no-store" });
+  for (const cookie of cookies) headers.append("Set-Cookie", cookie);
+  return new Response(null, { status: 303, headers });
+}
+
+function callbackUrl(url: URL): string {
+  return `${url.origin}/auth/google/callback`;
+}
+
+async function googleStart(env: AppEnv, url: URL): Promise<Response> {
+  if (!googleOn(env)) return redirect("/unlock");
+  const state = hex(crypto.getRandomValues(new Uint8Array(16)).buffer as ArrayBuffer);
+  const target = new URL(GOOGLE_AUTH);
+  target.searchParams.set("client_id", env.GOOGLE_CLIENT_ID as string);
+  target.searchParams.set("redirect_uri", callbackUrl(url));
+  target.searchParams.set("response_type", "code");
+  target.searchParams.set("scope", "openid email");
+  target.searchParams.set("state", state);
+  target.searchParams.set("prompt", "select_account");
+  const secure = url.protocol === "https:" ? "; Secure" : "";
+  return redirect(target.toString(), [`${OAUTH_COOKIE}=${state}; Path=/auth; Max-Age=600; HttpOnly; SameSite=Lax${secure}`]);
+}
+
+/** Google email → user id: the GOOGLE_USERS map first, else `g-` and 16 hex of its hash. */
+export async function googleUser(env: AppEnv, email: string): Promise<string> {
+  const normal = email.trim().toLowerCase();
+  try {
+    const map = JSON.parse(env.GOOGLE_USERS ?? "{}") as Record<string, unknown>;
+    for (const [key, id] of Object.entries(map)) {
+      if (key.trim().toLowerCase() !== normal || typeof id !== "string") continue;
+      if (id === OWNER || USER_ID.test(id)) return id;
+    }
+  } catch {
+  }
+  return `g-${(await sha256(normal)).slice(0, 16)}`;
+}
+
+function idTokenClaims(token: string): Record<string, unknown> | null {
+  const payload = token.split(".")[1];
+  if (payload === undefined) return null;
+  try {
+    const text = atob(payload.replace(/-/g, "+").replace(/_/g, "/"));
+    const bytes = Uint8Array.from(text, (c) => c.charCodeAt(0));
+    return JSON.parse(new TextDecoder().decode(bytes)) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
+async function googleCallback(
+  request: Request,
+  env: AppEnv,
+  url: URL,
+  fetcher: typeof fetch,
+): Promise<Response> {
+  const clear = `${OAUTH_COOKIE}=; Path=/auth; Max-Age=0; HttpOnly; SameSite=Lax`;
+  const failed = (error = "google"): Response => redirect(`/unlock?error=${error}`, [clear]);
+  if (!googleOn(env)) return failed();
+  const state = url.searchParams.get("state") ?? "";
+  const held = cookieValue(request, OAUTH_COOKIE) ?? "";
+  const code = url.searchParams.get("code") ?? "";
+  if (state === "" || code === "" || !sameText(state, held)) return failed();
+  // The id_token comes straight from Google's token endpoint over TLS, in answer to
+  // our own secret, so its claims are trusted without checking its signature
+  // (OpenID Connect Core 3.1.3.7).
+  const answer = await fetcher(GOOGLE_TOKEN, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      code,
+      client_id: env.GOOGLE_CLIENT_ID as string,
+      client_secret: env.GOOGLE_CLIENT_SECRET as string,
+      redirect_uri: callbackUrl(url),
+      grant_type: "authorization_code",
+    }),
+  }).catch(() => null);
+  if (answer === null || !answer.ok) return failed();
+  const token = ((await answer.json().catch(() => ({}))) as { id_token?: unknown }).id_token;
+  const claims = typeof token === "string" ? idTokenClaims(token) : null;
+  if (claims === null) return failed();
+  const issuer = claims["iss"];
+  if (claims["aud"] !== env.GOOGLE_CLIENT_ID) return failed();
+  if (issuer !== "https://accounts.google.com" && issuer !== "accounts.google.com") return failed();
+  if (!(typeof claims["exp"] === "number" && claims["exp"] * 1000 > Date.now())) return failed();
+  const email = claims["email"];
+  if (typeof email !== "string" || claims["email_verified"] !== true) return failed("unverified");
+  const user = await googleUser(env, email);
+  await env.MAILBOX.put(`account:${user}`, JSON.stringify({ email, via: "google", at: new Date().toISOString() }));
+  return redirect("/", [clear, await makeCookie(env, Date.now(), user)]);
+}
+
+function signOut(): Response {
+  return redirect("/unlock?error=signed-out", [
+    `${COOKIE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax`,
+  ]);
+}
+
+async function accountOf(env: AppEnv, user: string): Promise<{ email?: string; via?: string }> {
+  const raw = await env.MAILBOX.get(`account:${user}`, "text").catch(() => null);
+  if (raw === null) return {};
+  try {
+    const parsed = JSON.parse(raw) as { email?: unknown; via?: unknown };
+    return {
+      ...(typeof parsed.email === "string" ? { email: parsed.email } : {}),
+      ...(typeof parsed.via === "string" ? { via: parsed.via } : {}),
+    };
+  } catch {
+    return {};
+  }
+}
+
 const PUBLIC_FILES = new Set(["/manifest.webmanifest", "/sw.js"]);
 const PUBLIC_DIRS = ["/icons/", "/brand/"];
 
@@ -251,12 +445,17 @@ export function isPublicAsset(pathname: string): boolean {
   return PUBLIC_FILES.has(pathname) || PUBLIC_DIRS.some((dir) => pathname.startsWith(dir));
 }
 
-export async function handleApp(request: Request, env: AppEnv): Promise<Response> {
+export async function handleApp(request: Request, env: AppEnv, fetcher: typeof fetch = fetch): Promise<Response> {
   const url = new URL(request.url);
   if (url.pathname === "/ping") {
     return new Response("hashigo is up\n", { headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
   }
   if (url.pathname === "/unlock") return unlock(request, env);
+  if (url.pathname === "/auth/google" && request.method === "GET") return googleStart(env, url);
+  if (url.pathname === "/auth/google/callback" && request.method === "GET") {
+    return googleCallback(request, env, url, fetcher);
+  }
+  if (url.pathname === "/auth/signout" && request.method === "POST") return signOut();
   if (url.pathname.startsWith("/admin/multipart/")) return multipart(request, env, url);
   if (request.method === "GET" && isPublicAsset(url.pathname)) return env.ASSETS.fetch(request);
 
@@ -273,7 +472,7 @@ export async function handleApp(request: Request, env: AppEnv): Promise<Response
   if (url.pathname === "/whoami") {
     // Read by the app at boot: anyone but the owner starts from an empty
     // collection instead of his seed (decision 83).
-    return new Response(JSON.stringify({ user, owner: user === OWNER }), {
+    return new Response(JSON.stringify({ user, owner: user === OWNER, ...(await accountOf(env, user)) }), {
       headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
     });
   }

@@ -1142,6 +1142,20 @@ words, the reason, and the measurement that settled it.
     cards are dropped there); a Japanese starter template; the editor's hint still names
     単語 and 言葉. `HASHIGO_DEV_USER=<id>` plays a new user on the dev server, with its
     own sync folder. Pinned by `test/empty-start.test.ts` and `test/cloud-users.test.ts`.
+84. **Sign in with Google; sign out wipes the device; one account per device.** 2026-12-20,
+    Zach: *"can we at least maybe able to sign in and logout?"*, then *"looks amazing"* on
+    the mock. The sign-in page offers *continue with Google* when `GOOGLE_CLIENT_ID` and
+    `GOOGLE_CLIENT_SECRET` are set, with the passphrase folded under *I have a passphrase*.
+    Google runs in Testing mode, so its test-user list IS the beta invite list. The
+    callback trusts the id_token from Google's own token endpoint after checking aud, iss,
+    exp and email_verified; `GOOGLE_USERS` maps an email to an id (Zach's to `owner`),
+    anyone else gets `g-<16 hex of sha256(email)>`. Settings opens with an *account* row
+    and *sign out*: it pushes the whole payload first, then erases the local database and
+    localStorage and posts `/auth/signout`; if the push fails it says what is lost and the
+    button reads *sign out and lose them*. The local database has no owner column, so the
+    account a device holds is remembered in `localStorage["hashigo.account"]`; booting as a
+    different account stops at *This device holds X's cards* and never opens, merges or
+    uploads them. Pinned by `test/cloud-users.test.ts` (Google sign-in).
 
 ## Ratified 2026-08-22 — small calls an agent had made without authority
 

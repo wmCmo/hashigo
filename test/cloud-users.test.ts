@@ -241,3 +241,106 @@ describe("/whoami tells the app whether to start empty (decision 83)", () => {
     expect((await handleApp(new Request(`${BASE}/whoami`), e)).status).toBe(401);
   });
 });
+
+describe("Google sign-in (decision 84)", () => {
+  const CLIENT = "client-123.apps.googleusercontent.com";
+  const googleEnv = (users?: Record<string, string>) => ({
+    ...env(),
+    GOOGLE_CLIENT_ID: CLIENT,
+    GOOGLE_CLIENT_SECRET: "secret-xyz",
+    ...(users === undefined ? {} : { GOOGLE_USERS: JSON.stringify(users) }),
+  });
+  const b64 = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
+  const idToken = (claims: Record<string, unknown>) => `${b64({ alg: "RS256" })}.${b64(claims)}.sig`;
+  const good = (email: string) => ({
+    iss: "https://accounts.google.com",
+    aud: CLIENT,
+    exp: Math.floor(Date.now() / 1000) + 3600,
+    email,
+    email_verified: true,
+  });
+
+  async function start(e: AppEnv): Promise<{ state: string; cookie: string }> {
+    const response = await handleApp(new Request(`${BASE}/auth/google`), e);
+    expect(response.status).toBe(303);
+    const target = new URL(response.headers.get("Location") ?? "");
+    expect(target.origin).toBe("https://accounts.google.com");
+    expect(target.searchParams.get("redirect_uri")).toBe(`${BASE}/auth/google/callback`);
+    expect(target.searchParams.get("client_id")).toBe(CLIENT);
+    const state = target.searchParams.get("state") ?? "";
+    return { state, cookie: (response.headers.get("Set-Cookie") ?? "").split(";")[0] as string };
+  }
+
+  async function finish(e: AppEnv, claims: Record<string, unknown>, tamper?: { state?: string }) {
+    const { state, cookie } = await start(e);
+    const seen: { body?: string } = {};
+    const fetcher = (async (_url: unknown, init?: RequestInit) => {
+      seen.body = String(init?.body);
+      return new Response(JSON.stringify({ id_token: idToken(claims) }), { headers: { "Content-Type": "application/json" } });
+    }) as typeof fetch;
+    const response = await handleApp(
+      new Request(`${BASE}/auth/google/callback?code=abc&state=${tamper?.state ?? state}`, { headers: { Cookie: cookie } }),
+      e,
+      fetcher,
+    );
+    return { response, seen };
+  }
+
+  const sessionCookie = (response: Response): string | undefined =>
+    response.headers
+      .getSetCookie()
+      .find((c) => c.startsWith("hashigo_unlock=") && !c.startsWith("hashigo_unlock=;"))
+      ?.split(";")[0];
+
+  it("the sign-in page offers Google only when it is configured", async () => {
+    expect(await (await handleApp(new Request(`${BASE}/unlock`), env())).text()).not.toMatch(/continue with Google/);
+    expect(await (await handleApp(new Request(`${BASE}/unlock`), googleEnv())).text()).toMatch(/continue with Google/);
+  });
+
+  it("a mapped email signs in as its user — his as the owner", async () => {
+    const e = googleEnv({ "Zach@Example.com": "owner" });
+    const { response } = await finish(e, good("zach@example.com"));
+    expect(response.headers.get("Location")).toBe("/");
+    const cookie = sessionCookie(response) as string;
+    expect(await cookieUser(new Request(BASE, { headers: { Cookie: cookie } }), e)).toBe("owner");
+    expect(await (await call(e, cookie, "GET", "/whoami")).json()).toMatchObject({ user: "owner", owner: true, email: "zach@example.com" });
+  });
+
+  it("any other verified email gets its own user, which starts empty and sees nobody else", async () => {
+    const e = googleEnv();
+    const { response } = await finish(e, good("friend@gmail.com"));
+    const cookie = sessionCookie(response) as string;
+    const who = (await (await call(e, cookie, "GET", "/whoami")).json()) as { user: string; owner: boolean };
+    expect(who.owner).toBe(false);
+    expect(who.user).toMatch(/^g-[0-9a-f]{16}$/);
+    expect(await peers(e, cookie)).toEqual([]);
+  });
+
+  it("refuses a wrong state, a wrong audience, an expired token and an unverified email", async () => {
+    const e = googleEnv();
+    for (const [claims, tamper] of [
+      [good("a@gmail.com"), { state: "forged" }],
+      [{ ...good("a@gmail.com"), aud: "someone-else" }, undefined],
+      [{ ...good("a@gmail.com"), exp: 1 }, undefined],
+      [{ ...good("a@gmail.com"), email_verified: false }, undefined],
+      [{ ...good("a@gmail.com"), iss: "https://evil.example" }, undefined],
+    ] as const) {
+      const { response } = await finish(e, claims, tamper);
+      expect(response.headers.get("Location")).toMatch(/^\/unlock\?error=/);
+      expect(sessionCookie(response)).toBeUndefined();
+    }
+  });
+
+  it("the token exchange sends the secret to Google with the same redirect", async () => {
+    const { seen } = await finish(googleEnv(), good("a@gmail.com"));
+    const sent = new URLSearchParams(seen.body);
+    expect(sent.get("client_secret")).toBe("secret-xyz");
+    expect(sent.get("redirect_uri")).toBe(`${BASE}/auth/google/callback`);
+  });
+
+  it("sign out clears the cookie", async () => {
+    const response = await handleApp(new Request(`${BASE}/auth/signout`, { method: "POST" }), env());
+    expect(response.status).toBe(303);
+    expect(response.headers.get("Set-Cookie")).toMatch(/^hashigo_unlock=; .*Max-Age=0/);
+  });
+});

@@ -16,6 +16,7 @@ import {
   listPeers,
   peersNewerThan,
   pushGradesNow,
+  pushNow,
   sinceLabel,
   syncNow,
   whenEdited,
@@ -535,6 +536,11 @@ export async function syncAtBoot(hooks: {
     paintSync();
     return { kind: "unreachable", detail };
   }
+}
+
+/** Sends this device's whole payload now; signing out waits on it (decision 84). */
+export function pushEverything(): Promise<number> {
+  return pushNow(syncPorts);
 }
 
 export function pushAfterBoot(): void {

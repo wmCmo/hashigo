@@ -5569,3 +5569,26 @@ select.edit-input {
     appearance: auto;
   }
 }
+
+/* Decision 84: a device that holds another account's cards stops at boot and says
+   so. Same type as the "congrats" screen: the heading carries it, the note is muted. */
+.account-guard h2 {
+  color: var(--ink-bright);
+  font-family: var(--display);
+  font-size: var(--fs-gloss);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  margin-top: var(--space-6);
+  text-wrap: balance;
+}
+
+.account-guard p {
+  color: var(--muted);
+  line-height: 1.5;
+  margin: var(--space-3) 0 var(--space-6);
+  max-width: 62ch;
+}
+
+.account-row .account-signout {
+  margin-top: var(--space-3);
+}
