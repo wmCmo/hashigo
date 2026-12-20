@@ -1,21 +1,25 @@
+import { sourcesFor, type Source } from "./accent-sources.js";
 import { whoami } from "./account.js";
 import { ask } from "./worker-client.js";
 import type { DeriveResult } from "../src/accent/fill.js";
 import type { AnnotatedLine } from "../src/accent/marks.js";
 
 const HELPER = "http://127.0.0.1:47474";
-/** The Worker's forward to the accent service, for anyone but the owner (decision 87). */
+/** The Worker's forward to the accent service (decisions 87 and 91). */
 const SERVICE = "/accent";
 
+
 /**
- * Where this device's accent answers come from. The owner keeps his laptop helper
- * exactly as before (decision 56). Anyone else, on any device, asks the Worker,
- * which asks the accent service — the same pipeline in a container.
+ * Where this device's accent answers come from, in the order to try them. Behind the
+ * Worker everyone asks the accent service first, the owner too since decision 91; the
+ * owner's laptop helper stays as the fallback when the service can't be reached.
+ * Without a Worker (the dev server, the tailnet build) it is the laptop helper alone,
+ * exactly as before (decision 56).
  */
-let source: Promise<"laptop" | "service"> | null = null;
-function accentSource(): Promise<"laptop" | "service"> {
-  source ??= whoami().then((who) => (who !== null && !who.owner ? "service" : "laptop"));
-  return source;
+let sources: Promise<Source[]> | null = null;
+function accentSources(): Promise<Source[]> {
+  sources ??= whoami().then((who) => sourcesFor(who, onLaptop()));
+  return sources;
 }
 
 function onLaptop(): boolean {
@@ -46,9 +50,8 @@ export function fillAccents(
   fetchSentences?: (cardIds: readonly string[]) => Promise<unknown>,
 ): Promise<{ labels: number; yomi: number; ojad: number } | null> {
   const next = running.then(async () => {
-    const from = await accentSource();
-    if (from === "laptop" && !onLaptop()) return null;
-    const base = from === "service" ? SERVICE : HELPER;
+    const from = await accentSources();
+    if (from.length === 0) return null;
     const request = { kind: "accentPlan", ...(cardIds === undefined ? {} : { cardIds }) } as const;
     let plan = await ask<"accentPlan">(request);
     const pending = plan.items.filter((item) => item.sentencePending).map((item) => item.cardId);
@@ -60,11 +63,12 @@ export function fillAccents(
     if (items.length === 0) return null;
     const keys = [...new Set(items.filter((i) => i.labelField !== null || i.yomiField !== null).map((i) => i.key))];
     const texts = [...new Set(items.flatMap((i) => (i.ojad === null ? [] : [i.ojad.sentence])))];
-    const derived: DeriveResult[] = [];
-    const lines: AnnotatedLine[] = [];
-    try {
-      // The Worker takes 50 at a time; the laptop helper takes 500 (both cap it).
-      const size = from === "service" ? 50 : 500;
+    // The Worker takes 50 at a time; the laptop helper takes 500 (both cap it).
+    const askAll = async (source: Source): Promise<{ derived: DeriveResult[]; lines: AnnotatedLine[] }> => {
+      const base = source === "service" ? SERVICE : HELPER;
+      const size = source === "service" ? 50 : 500;
+      const derived: DeriveResult[] = [];
+      const lines: AnnotatedLine[] = [];
       for (let at = 0; at < keys.length; at += size) {
         const values = keys.slice(at, at + size);
         derived.push(...(await post<{ results: DeriveResult[] }>(base, "/derive", { values })).results);
@@ -73,20 +77,31 @@ export function fillAccents(
         const chunk = texts.slice(at, at + size);
         lines.push(...(await post<{ lines: AnnotatedLine[] }>(base, "/sentences", { texts: chunk })).lines);
       }
-    } catch {
-      if (from === "service") {
+      return { derived, lines };
+    };
+    let answers: { derived: DeriveResult[]; lines: AnnotatedLine[] } | null = null;
+    for (const source of from) {
+      try {
+        answers = await askAll(source);
+        break;
+      } catch {
+        log(`accent ${source === "service" ? "service not answering" : "helper not running"}`);
+      }
+    }
+    if (answers === null) {
+      if (!from.includes("laptop")) {
         // Nothing to fix on this device: the fields fill on a later open.
-        log("accent service not answering — reading, 型 and OJAD left for later");
+        log("reading, 型 and OJAD left for later");
         return null;
       }
-      log("accent helper not running — reading, 型 and OJAD left for later");
       const cards = new Set(items.map((item) => item.cardId)).size;
       warn(
-        `the accent helper isn't running on this laptop — 読み, 型 and OJAD stay empty on ` +
-          `${cards} card${cards === 1 ? "" : "s"} until it is (it restarts itself within 30 minutes)`,
+        `neither the accent service nor the helper on this laptop answered — 読み, 型 and OJAD ` +
+          `stay empty on ${cards} card${cards === 1 ? "" : "s"} until one does`,
       );
       return null;
     }
+    const { derived, lines } = answers;
     const { report } = await ask<"accentFill">({
       kind: "accentFill",
       items,

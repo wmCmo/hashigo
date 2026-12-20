@@ -1239,6 +1239,17 @@ words, the reason, and the measurement that settled it.
     those names. It replaces 88's placeholder address. Suisei sends no notifications, so
     he reads the responses there. Pinned by `test/feedback.test.ts`.
 
+91. **The owner's 読み, 型 and OJAD come from the cloud too; his laptop helper is the
+    fallback.** 2026-12-20, Zach on *"what if we just upload the workflow to cloud 100%"*,
+    then *"yes please"* once the service was live. Behind the Worker every device asks
+    the accent service first (87); on his laptop, if it can't be reached, the helper on
+    127.0.0.1 answers as before (56). His phone now fills new cards itself instead of
+    waiting for the laptop. Without a Worker (dev server, tailnet build) it is the helper
+    alone. The fill itself, his adjudications and the refusals all run in the app, so
+    nothing about the answers changes: the service gave identical answers. The helper's
+    scheduled task stays until a quiet week shows it isn't needed. Pinned by
+    `test/accent-sources.test.ts`.
+
 ## Ratified 2026-08-22 — small calls an agent had made without authority
 
 `OVERNIGHT.md` §4 (in `notes/archive/`) listed ten; five were settled by later
