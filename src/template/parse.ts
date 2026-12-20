@@ -461,6 +461,12 @@ export function parseInline(text: string, tokens: readonly FieldToken[]): Inline
 
     if (rest === "{{") {
       const close = find("}}", i + 2);
+      // `{{<< Reference >>}}` on a card whose Reference is empty: a cloze of nothing
+      // shows nothing, never a literal `{{}}` (2026-12-20, a friend's first 単語 card).
+      if (close === i + 2) {
+        i = close + 2;
+        continue;
+      }
       if (close > i + 2) {
         const body = text.slice(i + 2, close);
         const indexed = /^(\d+)::(.*)$/.exec(body);

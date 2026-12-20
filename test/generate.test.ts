@@ -236,6 +236,17 @@ describe("expanding a valueless generator field into the AST", () => {
     expect(result.diagnostics.map((d) => d.kind)).not.toContain("field-unresolved");
   });
 
+  it("an empty cloze — {{<< Reference >>}} with no Reference — shows nothing, not {{}}", () => {
+    const plain = { id: "t3", content: "{{<< Reference >>}}<<単語>>", fields: [
+      { id: "word", name: "単語", type: "plain" },
+      { id: "ref", name: "Reference", type: "plain" },
+    ] };
+    const card = resolveCard({ id: "c", values: { word: "階段" } }, plain);
+    const html = serialise(renderResolvedCard(card, { document: memoryDocument() }).root);
+    expect(html).not.toContain("{{");
+    expect(html).toContain("階段");
+  });
+
   it("cannot forge markup out of a field value", () => {
     const values = new Map([["word", "</speech><script>alert(1)</script>"]]);
     const card = resolveCard({ id: "c", values: Object.fromEntries(values) }, template, {
