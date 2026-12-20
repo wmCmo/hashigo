@@ -67,6 +67,43 @@ async function eraseAndSignOut(): Promise<void> {
   postSignOut();
 }
 
+/**
+ * Delete my account (decision 89): the Worker removes everything it holds for this
+ * user and refuses their other devices' sessions; this device's copy goes as at sign-out.
+ */
+export async function deleteAccount(fetcher: typeof fetch = fetch): Promise<boolean> {
+  const response = await fetcher("/account/delete", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ confirm: "delete" }),
+  }).catch(() => null);
+  return response !== null && response.ok;
+}
+
+async function deleteAndLeave(): Promise<void> {
+  if (!(await deleteAccount())) {
+    say("Couldn't reach the server, so nothing was deleted. Try again when you're online.", true);
+    return;
+  }
+  await ask<"reset">({ kind: "reset" });
+  localStorage.clear();
+  window.location.href = "/unlock?error=deleted";
+}
+
+/** Privacy · Terms, as on the sign-in page. */
+function legalLinks(): HTMLElement {
+  const line = document.createElement("p");
+  line.className = "settings-note account-legal";
+  const privacy = document.createElement("a");
+  privacy.href = "/privacy";
+  privacy.textContent = "Privacy";
+  const terms = document.createElement("a");
+  terms.href = "/terms";
+  terms.textContent = "Terms";
+  line.append(privacy, " · ", terms);
+  return line;
+}
+
 /** Replaces the boot screen when the device holds another account's cards. */
 export function showDeviceGuard(host: HTMLElement, check: Extract<DeviceCheck, { kind: "other" }>): void {
   const section = document.createElement("section");
@@ -118,7 +155,23 @@ export function accountRow(push: () => Promise<unknown>): HTMLElement {
   out.type = "button";
   out.className = "gcard-op account-signout";
   out.textContent = "sign out";
-  wrap.append(label, who, out);
+  // Never for the owner (decision 89): shown only once /whoami says this is someone else.
+  const erase = document.createElement("button");
+  erase.type = "button";
+  erase.className = "gcard-op danger account-delete";
+  erase.textContent = "delete my account";
+  erase.hidden = true;
+  erase.addEventListener("click", () =>
+    openConfirm(
+      "Delete your account?",
+      "Every card, review and setting in your account is deleted from the server and from this " +
+        "device, and your other devices are signed out. This can't be undone. Export a backup " +
+        "first if you might want them back.",
+      "delete my account",
+      () => void deleteAndLeave(),
+    ),
+  );
+  wrap.append(label, who, out, erase, legalLinks());
 
   void whoami().then((reply) => {
     if (reply === null) {
@@ -127,6 +180,7 @@ export function accountRow(push: () => Promise<unknown>): HTMLElement {
       return;
     }
     who.textContent = `Signed in as ${labelOf(reply)}.`;
+    erase.hidden = reply.owner;
   });
 
   out.addEventListener("click", () => {

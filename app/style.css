@@ -5601,3 +5601,12 @@ select.edit-input {
 .account-row .account-signout {
   margin-top: var(--space-3);
 }
+
+/* Decision 89: under sign out, apart from it, so neither is hit for the other. */
+.account-row .account-delete {
+  margin-top: var(--space-3);
+  margin-left: var(--space-3);
+}
+.account-row .account-legal a {
+  color: inherit;
+}

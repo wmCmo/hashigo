@@ -1220,6 +1220,17 @@ words, the reason, and the measurement that settled it.
     deck rows again (~5 KB). Pinned by `test/cloud-quota.test.ts`,
     `test/feedback.test.ts` and `test/sync-decks.test.ts`.
 
+89. **A user other than the owner can delete their account; privacy and terms are linked.**
+    2026-12-20, on the pre-launch list. *delete my account* in settings (never shown to the
+    owner, and the Worker refuses him) asks once, then the Worker deletes every key it holds
+    for that user (`user:<id>:`, `account:<id>`, `quota:<id>:`) and records `deleted:<id>`,
+    which refuses every cookie issued before it, so a second device still signed in can't
+    upload it all again. This device's copy goes as at sign-out, and the sign-in page says
+    so. Signing in afresh later starts a new, empty account. The shared generation cache
+    holds no one's data and stays. `/privacy` and `/terms` are open pages linked from the
+    sign-in page and settings; their text is placeholder until Zach approves the draft.
+    Pinned by `test/cloud-users.test.ts`.
+
 ## Ratified 2026-08-22 — small calls an agent had made without authority
 
 `OVERNIGHT.md` §4 (in `notes/archive/`) listed ten; five were settled by later

@@ -152,7 +152,60 @@ export async function cookieUser(request: Request, env: AppEnv, now = Date.now()
   if (!(Number(expires) > now)) return null;
   if (!sameText(signature, await hmac(env.COOKIE_KEY, signed))) return null;
   if (user !== OWNER && !otherUsers(env).has(user) && !googleKnows(env, user)) return null;
+  if (user !== OWNER && (await deletedSince(env, user, Number(expires) - COOKIE_DAYS * DAY_MS))) return null;
   return user;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const DELETED_PREFIX = "deleted:";
+
+/** A cookie made before its account was deleted opens nothing (decision 89). */
+async function deletedSince(env: AppEnv, user: string, issuedAt: number): Promise<boolean> {
+  const raw = await env.MAILBOX.get(`${DELETED_PREFIX}${user}`, "text").catch(() => null);
+  if (raw === null) return false;
+  const at = Number(raw);
+  return Number.isFinite(at) && issuedAt <= at;
+}
+
+/**
+ * DELETE MY ACCOUNT — decision 89. Everything the Worker holds for a user other than
+ * the owner: every synced payload (`user:<id>:`), the account record and the
+ * generation counters. A tombstone then refuses every cookie issued before now, so a
+ * second device still signed in can't upload it all again; signing in afresh later
+ * starts a new, empty account. The shared generation cache holds no user's data and
+ * stays. The owner's account can never be deleted this way.
+ */
+export async function deleteAccount(env: AppEnv, user: string, now = Date.now()): Promise<number> {
+  if (user === OWNER || !USER_ID.test(user)) throw new Error("this account can't be deleted here");
+  await env.MAILBOX.put(`${DELETED_PREFIX}${user}`, String(now), { expirationTtl: Math.ceil((COOKIE_DAYS + 1) * 86_400) });
+  let removed = 0;
+  for (const prefix of [`user:${user}:`, `quota:${user}:`]) {
+    let cursor: string | undefined;
+    do {
+      const page = await env.MAILBOX.list({ prefix, ...(cursor === undefined ? {} : { cursor }) });
+      for (const key of page.keys) {
+        await env.MAILBOX.delete(key.name);
+        removed += 1;
+      }
+      cursor = page.list_complete ? undefined : page.cursor;
+    } while (cursor !== undefined);
+  }
+  await env.MAILBOX.delete(`account:${user}`);
+  return removed + 1;
+}
+
+async function deleteAccountRoute(request: Request, env: AppEnv, user: string): Promise<Response> {
+  const headers = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
+  if (user === OWNER) return new Response(JSON.stringify({ error: "the owner's account can't be deleted" }), { status: 403, headers });
+  // JSON only: a cross-site form can't send it, on top of the SameSite cookie.
+  const body = (await request.json().catch(() => null)) as { confirm?: unknown } | null;
+  if (!(request.headers.get("Content-Type") ?? "").startsWith("application/json") || body?.confirm !== "delete") {
+    return new Response(JSON.stringify({ error: "send {\"confirm\":\"delete\"}" }), { status: 400, headers });
+  }
+  await deleteAccount(env, user);
+  return new Response(JSON.stringify({ deleted: true }), {
+    headers: { ...headers, "Set-Cookie": `${COOKIE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax` },
+  });
 }
 
 export async function unlocked(request: Request, env: AppEnv, now = Date.now()): Promise<boolean> {
@@ -198,6 +251,8 @@ const UNLOCK_PAGE = (message: string, google = false, passphraseOpen = !google):
   input { height:56px; border:0; border-radius:999px; padding:0 24px; background:var(--sunk); color:var(--ink); font:inherit; }
   .said { margin:0; font-size:15px; color:var(--danger); }
   .small { margin:0; font-size:14px; color:var(--ink2); }
+  .small a { color:inherit; }
+  .note { margin:0; font-size:15px; color:var(--ink2); }
   :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
 </style></head>
 <body><main>
@@ -207,7 +262,7 @@ const UNLOCK_PAGE = (message: string, google = false, passphraseOpen = !google):
     <p class="lead">Sign in to keep your cards and reviews on every device.</p>
   </div>
   <div class="actions">
-    ${message === "" ? "" : `<p class="said" role="alert">${escapeHtml(message)}</p>`}
+    ${message === "" ? "" : `<p class="${message === ACCOUNT_DELETED ? "note" : "said"}" role="alert">${escapeHtml(message)}</p>`}
     ${google ? `<a class="button primary" href="/auth/google">continue with Google</a>` : ""}
     <details${passphraseOpen ? " open" : ""}>
       <summary>I have a passphrase</summary>
@@ -217,8 +272,24 @@ const UNLOCK_PAGE = (message: string, google = false, passphraseOpen = !google):
       </form>
     </details>
   </div>
-  <p class="small">Hashigo is invite-only during the beta.</p>
+  <p class="small">Hashigo is invite-only during the beta. <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p>
 </main></body></html>`;
+
+/**
+ * /privacy and /terms, open to anyone (the sign-in page links them). PLACEHOLDERS:
+ * the text is being drafted for Zach to review, and goes here once he has.
+ */
+function legalPage(path: string): Response {
+  const title = path === "/privacy" ? "Privacy" : "Terms";
+  return html(
+    200,
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">` +
+      `<title>${title} · hashigo</title><style>:root{color-scheme:light dark}body{margin:0;display:flex;justify-content:center;` +
+      `font:16px/1.5 "Hanken Grotesk","Noto Sans JP",system-ui,sans-serif}main{width:min(40rem,100%);padding:64px 24px}</style></head>` +
+      `<body><main><h1>${title}</h1><p>This page is being written. Until it is up, ask through <em>send feedback</em> in the app.</p>` +
+      `<p><a href="/">back to hashigo</a></p></main></body></html>`,
+  );
+}
 
 function html(status: number, body: string, extra: Record<string, string> = {}): Response {
   return new Response(body, {
@@ -242,7 +313,10 @@ function googleOn(env: AppEnv): boolean {
   return (env.GOOGLE_CLIENT_ID ?? "") !== "" && (env.GOOGLE_CLIENT_SECRET ?? "") !== "";
 }
 
+const ACCOUNT_DELETED = "Your account and everything in it were deleted.";
+
 const SIGN_IN_ERRORS: Readonly<Record<string, string>> = {
+  deleted: ACCOUNT_DELETED,
   google: "Google sign-in didn't finish. Try again.",
   unverified: "That Google account has no verified email.",
   "signed-out": "",
@@ -452,6 +526,7 @@ export async function handleApp(request: Request, env: AppEnv, fetcher: typeof f
     return new Response("hashigo is up\n", { headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
   }
   if (url.pathname === "/unlock") return unlock(request, env);
+  if ((url.pathname === "/privacy" || url.pathname === "/terms") && request.method === "GET") return legalPage(url.pathname);
   if (url.pathname === "/auth/google" && request.method === "GET") return googleStart(env, url);
   if (url.pathname === "/auth/google/callback" && request.method === "GET") {
     return googleCallback(request, env, url, fetcher);
@@ -477,6 +552,7 @@ export async function handleApp(request: Request, env: AppEnv, fetcher: typeof f
       headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
     });
   }
+  if (url.pathname === "/account/delete" && request.method === "POST") return deleteAccountRoute(request, env, user);
   if (url.pathname.startsWith("/sync/") || url.pathname === "/generate/" || url.pathname.startsWith("/generated/")) {
     return mailbox(request, env, true, user);
   }

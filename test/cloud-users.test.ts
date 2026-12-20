@@ -344,3 +344,64 @@ describe("Google sign-in (decision 84)", () => {
     expect(response.headers.get("Set-Cookie")).toMatch(/^hashigo_unlock=; .*Max-Age=0/);
   });
 });
+
+describe("delete my account (decision 89)", () => {
+  const erase = (e: AppEnv, cookie: string, body = '{"confirm":"delete"}') => call(e, cookie, "POST", "/account/delete", body);
+
+  it("removes every key of that user, and only theirs, and clears the cookie", async () => {
+    const e = env();
+    const aki = await unlock(e, AKI_PASS);
+    const ben = await unlock(e, BEN_PASS);
+    await call(e, aki, "PUT", "/sync/aki-phone-111", '{"cards":["aki"]}');
+    await call(e, aki, "POST", "/sync/aki-phone-111/delta", '{"delta":1,"mark":1,"reviews":[]}');
+    await call(e, ben, "PUT", "/sync/ben-phone-222", '{"cards":["ben"]}');
+    e.MAILBOX.data.set("account:aki", { value: '{"email":"aki@example.com"}' });
+    e.MAILBOX.data.set("quota:aki:2026-12-20", { value: "3" });
+    e.MAILBOX.data.set("quota:ben:2026-12-20", { value: "4" });
+    const before = [...e.MAILBOX.data.keys()].filter((k) => !k.includes("aki")).sort();
+
+    const response = await erase(e, aki);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Set-Cookie")).toMatch(/Max-Age=0/);
+    const after = [...e.MAILBOX.data.keys()];
+    expect(after.filter((k) => k.includes("aki") && !k.startsWith("deleted:"))).toEqual([]);
+    expect(after.filter((k) => !k.includes("aki")).sort()).toEqual(before);
+    expect(await peers(e, ben)).toEqual(["ben-phone-222"]);
+  });
+
+  it("refuses the user's other signed-in devices afterwards, so they can't upload it all again", async () => {
+    const e = env();
+    const phone = await unlock(e, AKI_PASS);
+    const laptop = await unlock(e, AKI_PASS);
+    await erase(e, phone);
+    expect((await call(e, laptop, "PUT", "/sync/aki-laptop-333", '{"cards":["back"]}')).status).toBe(401);
+    expect([...e.MAILBOX.data.keys()].filter((k) => k.startsWith("user:aki:"))).toEqual([]);
+  });
+
+  it("a fresh sign-in later starts a new, empty account", async () => {
+    const e = env();
+    await erase(e, await unlock(e, AKI_PASS));
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const again = await unlock(e, AKI_PASS);
+    expect(await peers(e, again)).toEqual([]);
+  });
+
+  it("is never available to the owner, and needs the JSON confirmation", async () => {
+    const e = env();
+    const owner = await unlock(e, OWNER_PASS);
+    expect((await erase(e, owner)).status).toBe(403);
+    expect(e.MAILBOX.data.has("payload:laptop-abc123")).toBe(true);
+    const aki = await unlock(e, AKI_PASS);
+    expect((await erase(e, aki, '{"confirm":true}')).status).toBe(400);
+    const form = await handleApp(
+      new Request(`${BASE}/account/delete`, {
+        method: "POST",
+        headers: { Cookie: aki, "Content-Type": "application/x-www-form-urlencoded" },
+        body: "confirm=delete",
+      }),
+      e,
+    );
+    expect(form.status).toBe(400);
+    expect(await peers(e, aki)).toEqual([]);
+  });
+});
