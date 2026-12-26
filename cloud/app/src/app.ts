@@ -273,7 +273,7 @@ const UNLOCK_PAGE = (message: string, google = false, passphraseOpen = !google):
       </form>
     </details>
   </div>
-  <p class="small">Hashigo is invite-only during the beta. <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p>
+  <p class="small">Hashigo is free during the beta. <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p>
 </main></body></html>`;
 
 function html(status: number, body: string, extra: Record<string, string> = {}): Response {
