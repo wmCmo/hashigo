@@ -314,8 +314,11 @@ a { color: var(--accent-text); text-underline-offset: 3px; }
   display: flex; justify-content: space-between; gap: 12px; align-items: center;
 }
 .step small { color: var(--ink-2); font-weight: 400; font-size: 13px; white-space: nowrap; }
-.step.done { background: var(--ink); color: var(--card); }
-.step.done small { color: color-mix(in srgb, var(--card) 70%, var(--ink)); }
+/* The bottom rung is the way in, so it is the one that looks and acts like a button. */
+.step.done { background: var(--ink); color: var(--card); text-decoration: none; transition: transform .12s; }
+.step.done svg { width: 24px; height: 24px; flex: none; transition: transform 200ms var(--ease); }
+@media (hover: hover) { .step.done:hover svg { transform: translateX(4px); } }
+.ladder .step.done:active, .moves .ladder.in .step.done:active { transform: scale(.97); transition: transform .12s; }
 .ladder .top-disc {
   position: absolute; left: calc(var(--s6) + 6px); top: var(--s5); width: 44px; height: 44px;
   transform: translateX(-50%); border-radius: 50%; background: var(--accent); box-shadow: var(--shadow-live);
@@ -626,7 +629,7 @@ footer b { color: var(--ink-strong); font-weight: 800; letter-spacing: -0.03em; 
       <p class="step"><span><span class="jp">梯子</span> · ladder</span> <small>after both kanji</small></p>
       <p class="step"><span><span class="jp">子</span> · child</span> <small>kanji</small></p>
       <p class="step"><span><span class="jp">梯</span> · ladder</span> <small>kanji</small></p>
-      <p class="step done">Sign in with Google</p>
+      <a class="step done" href="https://hashigo.titan-zp4.workers.dev">Sign in with Google <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
     </div>
   </section>
 
