@@ -9,8 +9,8 @@ decision or a gate result is recorded. Status otherwise lives in git, the code a
 
 Zach, 2026-10-27: *"if i use this for like another month, and there's rarely any change,
 then i think it would be a good sign to publish it right?"* Three gates, in order. The
-landing page (`site/index.html`) shows them as the rungs still to climb, so if one
-passes, update the page too.
+landing page (`site/index.html`) showed them as the rungs still to climb until sign-up
+opened; since 2026-12-26 its ladder is a new user's first cards.
 
 1. **A week of daily use with no fix at all.** Zach, 2026-11-14, changing his mind:
    *"just a week without any fix (excluding new features) should be enough"*. It

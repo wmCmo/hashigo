@@ -34,6 +34,8 @@
   --shadow-card: 0 1px 2px rgba(0,0,0,.04), 0 16px 40px rgba(0,0,0,.05);
   --shadow-live: 0 6px 16px rgba(31,95,224,.35);
 
+  --ease: cubic-bezier(.2,.7,.2,1);
+
   --jp: "Noto Sans JP", "Hiragino Sans", "Yu Gothic", sans-serif;
   --sans: "Hanken Grotesk", "Noto Sans JP", system-ui, sans-serif;
 
@@ -162,6 +164,9 @@ a { color: var(--accent-text); text-underline-offset: 3px; }
   .cover .words { padding-top: 0; }
 }
 
+/* The way in: the review bar's ink pill, as a link. */
+.start { justify-self: start; min-width: 200px; margin-top: var(--s4); text-decoration: none; }
+
 /* ── 2 · the card, live ─────────────────────────────────────────────── */
 .try { display: grid; }
 @media (min-width: 780px) { .try { grid-template-columns: 1fr minmax(360px, 460px); min-height: 600px; } }
@@ -228,7 +233,7 @@ a { color: var(--accent-text); text-underline-offset: 3px; }
 /* ── 3 · 花 and 鼻, drawn in blocks ─────────────────────────────────── */
 .pitch { display: grid; grid-template-rows: auto auto 1fr; }
 @media (min-width: 700px) and (max-width: 999px) { .pitch { grid-column: 1 / -1; } }
-@media (min-width: 1000px) { .pitch { grid-row: span 3; } }
+@media (min-width: 1000px) { .pitch { grid-column: span 2; grid-row: span 2; } }
 .pitch .words { align-content: start; padding-bottom: var(--s5); }
 .pitch h2 { font-size: clamp(32px, 3.4vw, 40px); }
 .pairs { display: grid; gap: var(--s5); padding: 0 var(--s6); }
@@ -293,7 +298,7 @@ a { color: var(--accent-text); text-underline-offset: 3px; }
 .fig span { font-size: 14px; color: var(--slab-2); }
 @media (max-width: 640px) { .slab .art { display: none; } }
 
-/* ── 6 · the climb still to go ──────────────────────────────────────── */
+/* ── 6 · the first rungs ──────────────────────────────────────── */
 .climb { display: grid; min-height: 460px; }
 @media (min-width: 900px) { .climb { grid-template-columns: 1fr 1fr; } }
 .climb .words { align-content: end; }
@@ -322,7 +327,25 @@ footer {
 }
 footer b { color: var(--ink-strong); font-weight: 800; letter-spacing: -0.03em; }
 
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } }
+/* ── motion ─────────────────────────────────────────────────────────────
+   The design system's own two timings: 280ms on its curve for things that move,
+   200ms for things that fade. Each plays once. The script adds .moves only when
+   the visitor allows motion, so without it everything is simply in place. */
+.moves .cover .rung { animation: rung 280ms var(--ease) backwards; animation-delay: calc(var(--i) * 70ms); }
+.moves .cover .live { animation: climb 840ms var(--ease) backwards; }
+.moves .side:not([hidden]) { animation: fade 200ms ease-out; }
+.moves .card.next .head { animation: slide 280ms var(--ease); }
+/* 花: が starts level with な, then drops. 鼻 beside it stays up. */
+.moves .pair .drop { transform: translateY(-46px); }
+.moves .pair.in .drop { transform: none; transition: transform 280ms var(--ease) 400ms; }
+.moves .ladder .step { opacity: 0; transform: translateY(16px); }
+.moves .ladder.in .step { opacity: 1; transform: none; transition: opacity 200ms ease-out, transform 280ms var(--ease); transition-delay: calc(var(--i) * 90ms); }
+@keyframes rung { from { opacity: 0; transform: translateX(-24px); } }
+@keyframes climb { from { transform: translateY(326px); } }
+@keyframes fade { from { opacity: 0; } }
+@keyframes slide { from { opacity: 0; transform: translateX(24px); } }
+
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
 </style>
 </head>
 <body>
@@ -332,7 +355,7 @@ footer b { color: var(--ink-strong); font-weight: 800; letter-spacing: -0.03em; 
     <a class="menu" href="#" aria-label="Hashigo">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
     </a>
-    <span class="status"><i></i><b>1</b> user, in private use</span>
+    <span class="status"><i></i><b>Free</b> while in beta</span>
   </header>
 
   <!-- 1 · cover -->
@@ -356,6 +379,7 @@ footer b { color: var(--ink-strong); font-weight: 800; letter-spacing: -0.03em; 
       <p class="label">はしご · a ladder</p>
       <h1 class="big" id="t-cover">Hashigo</h1>
       <p class="tag">One card, one word, one rung higher.</p>
+      <a class="btn btn-1 start" href="https://hashigo.titan-zp4.workers.dev">Start free</a>
     </div>
   </section>
 
@@ -417,7 +441,7 @@ footer b { color: var(--ink-strong); font-weight: 800; letter-spacing: -0.03em; 
           <div class="morae" role="img" aria-label="は low, な high, が low">
             <span class="mora on lo" style="grid-column:1">は</span>
             <span class="mora on hi fall" style="grid-column:2">な</span>
-            <span class="mora off lo" style="grid-column:3">が</span>
+            <span class="mora off lo drop" style="grid-column:3">が</span>
           </div>
         </div>
         <div class="pair">
@@ -471,6 +495,31 @@ footer b { color: var(--ink-strong); font-weight: 800; letter-spacing: -0.03em; 
         </svg>
       </div>
       <div class="words"><h3>Shadow the clip</h3><p>Loop it, slow it to 0.75×, record yourself and play the two side by side. No 0.5×: stretching that far smears the fall you are listening for.</p></div>
+    </section>
+    <section class="panel tile">
+      <div class="glyph" aria-hidden="true">
+        <svg viewBox="0 0 340 150" preserveAspectRatio="xMinYMid meet">
+          <rect class="deep" x="32" y="28" width="92" height="108" rx="12"/>
+          <rect class="knock" x="50" y="46" width="56" height="12" rx="6"/>
+          <rect class="rung" x="148" y="34" width="164" height="14" rx="7"/>
+          <rect class="rung" x="148" y="64" width="120" height="14" rx="7"/>
+          <rect class="rung" x="148" y="94" width="146" height="14" rx="7"/>
+          <rect class="rung" x="148" y="124" width="72" height="14" rx="7"/>
+        </svg>
+      </div>
+      <div class="words"><h3>Cards that finish themselves</h3><p>You add the word and its meaning. AI writes an example sentence, its translation and a line of emoji; the reading, accent and audio fill in with them.</p></div>
+    </section>
+    <section class="panel tile">
+      <div class="glyph" aria-hidden="true">
+        <svg viewBox="0 0 340 150" preserveAspectRatio="xMinYMid meet">
+          <rect class="sunk" x="32" y="54" width="280" height="64" rx="32"/>
+          <rect class="deep" x="122" y="60" width="100" height="52" rx="26"/>
+          <rect class="rail" x="58" y="80" width="40" height="12" rx="6"/>
+          <rect class="knock" x="152" y="80" width="40" height="12" rx="6"/>
+          <rect class="rail" x="246" y="80" width="40" height="12" rx="6"/>
+        </svg>
+      </div>
+      <div class="words"><h3>All, Commute, Silent</h3><p>Three ways through the same day. <em>Commute</em> keeps the cards with sound, for the train. <em>Silent</em> keeps the ones without. Whatever you skip stays due.</p></div>
     </section>
     <section class="panel tile">
       <div class="glyph" aria-hidden="true">
@@ -532,19 +581,21 @@ footer b { color: var(--ink-strong); font-weight: 800; letter-spacing: -0.03em; 
     </div>
   </section>
 
-  <!-- 6 · not open yet -->
+  <!-- 6 · the way in -->
   <section class="panel climb" aria-labelledby="t-climb">
     <div class="words">
-      <p class="label">これから</p>
-      <h2 class="big" id="t-climb">Not open yet.</h2>
-      <p class="lede">Hashigo has one user today. It opens to others, free, once it has climbed these. There is nothing to sign up for in the meantime.</p>
+      <p class="label">はじめる</p>
+      <h2 class="big" id="t-climb">Start at the first rung.</h2>
+      <p class="lede">Sign in with Google and your first three cards are waiting. 梯子 (hashigo) is a ladder, and like every word here it waits until you have met its kanji.</p>
+      <a class="btn btn-1 start" href="https://hashigo.titan-zp4.workers.dev">Start free</a>
     </div>
-    <div class="ladder" aria-label="What has to happen first">
+    <div class="ladder" aria-label="Your first cards, from the top rung down">
       <span class="top-disc" aria-hidden="true"></span>
-      <p class="step">Cost, accounts and support settled</p>
-      <p class="step">A friend starts from an empty deck, unhelped</p>
-      <p class="step">A week of daily use with nothing to fix</p>
-      <p class="step done">Replaces Mochi, daily <small>since Sep 2026</small></p>
+      <p class="step">Then your own words</p>
+      <p class="step"><span><span class="jp">梯子</span> · ladder</span> <small>after both kanji</small></p>
+      <p class="step"><span><span class="jp">子</span> · child</span> <small>kanji</small></p>
+      <p class="step"><span><span class="jp">梯</span> · ladder</span> <small>kanji</small></p>
+      <p class="step done">Sign in with Google</p>
     </div>
   </section>
 
@@ -616,7 +667,14 @@ footer b { color: var(--ink-strong); font-weight: 800; letter-spacing: -0.03em; 
     const days = remembered ? 3 : 1;
     $("note").textContent = `${remembered ? "remembered" : "forgot"} · due again in ${days} day${days > 1 ? "s" : ""}`;
     sides.forEach((s) => (s.hidden = false));
-    setTimeout(() => { i = (i + 1) % CARDS.length; load(); }, 1100);
+    setTimeout(() => { i = (i + 1) % CARDS.length; load(); turn(); }, 1100);
+  }
+
+  function turn() {
+    const card = document.querySelector(".card");
+    card.classList.remove("next");
+    void card.offsetWidth;
+    card.classList.add("next");
   }
 
   $("go").addEventListener("click", () => (step < STEPS ? (step++, paint()) : grade(true)));
@@ -631,6 +689,19 @@ footer b { color: var(--ink-strong); font-weight: 800; letter-spacing: -0.03em; 
     else if (e.key === "j" && step === STEPS) $("go").click();
   });
   load();
+
+  // Motion plays once per element, when it first comes into view.
+  if ("IntersectionObserver" in window && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    const rungs = [...document.querySelectorAll(".cover .rung")];
+    rungs.forEach((el, k) => el.style.setProperty("--i", k));
+    const steps = [...document.querySelectorAll(".ladder .step")].reverse();
+    steps.forEach((el, k) => el.style.setProperty("--i", k));
+    const seen = new IntersectionObserver((entries) => {
+      for (const e of entries) if (e.isIntersecting) { e.target.classList.add("in"); seen.unobserve(e.target); }
+    }, { threshold: 0.4 });
+    document.querySelectorAll(".pair, .ladder").forEach((el) => seen.observe(el));
+    document.documentElement.classList.add("moves");
+  }
 })();
 </script>
 </body>
