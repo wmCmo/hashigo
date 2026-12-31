@@ -1313,3 +1313,11 @@ imported and stored; they simply have no field to render them.
    * The dev server and the tailnet build have no service behind them and fill nothing.
    * The Python stays, as `tools/accent_answers.py`: the service runs it. The scheduled task
      is saved in `build/hashigo-accent-helper-task.xml`.
+95. **The dashboard shows active learning time.** 2026-12-31, Zach: *"i want active learning time
+   on dashboard too"*. A tile for today and a bar for each of the last 14 days.
+   * **The rule** is the one behind the answer he had just been given about that day's 100 cards:
+     add up the time each card was open, and leave out any card open longer than 5 minutes
+     (`LEFT_OPEN_MS`). Not capped at 5 minutes: such a card adds nothing. The limit is that long
+     because writing practice makes minutes on one card real study.
+   * On his data that day: 1h 24m, with 6 cards left out; every card counted would say 3h 16m.
+   * The full report still adds up every duration, so its hours run higher.

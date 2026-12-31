@@ -1,4 +1,5 @@
 import type { GlanceDay, GlanceDeck } from "../src/dashboard/index.js";
+import { LEFT_OPEN_MS, spokenTime } from "../src/dashboard/active-time.js";
 import { recallOf } from "../src/dashboard/recall.js";
 import { bareLayer, closeIfTop, pushLayer } from "./layers.js";
 import type { ReplyFor } from "./protocol.js";
@@ -9,6 +10,12 @@ import { ask } from "./worker-client.js";
 
 export const LOW_RECALL = 0.85;
 const LOW_RECALL_LEGEND = `under ${Math.round(LOW_RECALL * 100)}% remembered, not counting new cards`;
+const LEFT_OPEN_RULE = `cards open over ${LEFT_OPEN_MS / 60_000} min not counted`;
+
+const leftOpenNote = (count: number): string =>
+  count === 0
+    ? LEFT_OPEN_RULE
+    : `${count.toLocaleString()} ${count === 1 ? "card" : "cards"} open over ${LEFT_OPEN_MS / 60_000} min not counted`;
 
 export async function openDashboard(): Promise<void> {
   closeSidebar();
@@ -94,6 +101,7 @@ export async function openDashboard(): Promise<void> {
         `of ${g.collection.live.toLocaleString()} live · ` +
           `${(g.collection.live - g.collection.learned).toLocaleString()} to go`,
       ],
+      ["active time today", spokenTime(g.today.activeMs), leftOpenNote(g.today.leftOpen)],
     ]),
   );
 
@@ -124,6 +132,27 @@ export async function openDashboard(): Promise<void> {
   );
 
   body.appendChild(glanceLegend(LOW_RECALL_LEGEND));
+
+  body.appendChild(glanceHead("active time, last 14 days"));
+  body.appendChild(
+    glanceBars(
+      g.recent.map((day) => ({
+        label: day.date.slice(5),
+        value: day.activeMs,
+        good: null,
+        detail:
+          day.reviews === 0
+            ? `${day.date} · nothing reviewed`
+            : `${day.date} · ${spokenTime(day.activeMs)}` +
+              (day.leftOpen === 0 ? "" : ` · ${day.leftOpen.toLocaleString()} left open`),
+      })),
+    ),
+  );
+  body.appendChild(
+    glanceLegendPlain(
+      `${spokenTime(g.recent.reduce((sum, day) => sum + day.activeMs, 0))} in 14 days · ${LEFT_OPEN_RULE}`,
+    ),
+  );
 
   // Bars scale to the limit, so a full day reaches the top and a short one shows it.
   const startedTotal = g.recent.reduce((sum, day) => sum + day.firsts, 0);
@@ -217,11 +246,13 @@ function glanceSkeleton(): HTMLElement {
       ["done today", "000", "000% kept"],
       ["streak", "00", "through yesterday"],
       ["learned", "0,000", "of 00,000 live · 0,000 to go"],
+      ["active time today", "0h 00m", LEFT_OPEN_RULE],
     ]),
   );
   const charts: readonly (readonly [string, readonly number[]])[] = [
     ["tracks learned, last 12 months", [8, 10, 12, 30, 72, 70, 74, 48, 76, 40, 30, 62]],
     ["the last 14 days you studied", [50, 42, 44, 6, 96, 90, 90, 90, 86, 90, 90, 92, 90, 6]],
+    ["active time, last 14 days", [60, 48, 52, 6, 80, 74, 70, 88, 64, 72, 76, 96, 84, 6]],
     ["new tracks, last 14 days · 00 a day", [100, 100, 100, 0, 100, 90, 100, 40, 100, 100, 0, 100, 100, 70]],
     ["scheduled, next 14 days", [96, 84, 46, 60, 46, 76, 40, 66, 70, 90, 40, 64, 46, 54]],
   ];
@@ -234,6 +265,9 @@ function glanceSkeleton(): HTMLElement {
     wrap.appendChild(chart);
     if (heading === "the last 14 days you studied") {
       wrap.appendChild(glanceLegend(LOW_RECALL_LEGEND));
+    }
+    if (heading.startsWith("active time")) {
+      wrap.appendChild(glanceLegendPlain(`00h 00m in 14 days · ${LEFT_OPEN_RULE}`));
     }
     if (heading.startsWith("new tracks")) {
       wrap.appendChild(glanceLegendPlain("000 of 000 in 14 days · 00 full days"));

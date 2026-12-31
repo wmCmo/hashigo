@@ -2,6 +2,7 @@ import { queueCounts, reviewForecast } from "../scheduler/queue.js";
 import { liveTrack } from "../scheduler/predicates.js";
 import { readSessionSettings } from "../session/settings.js";
 import { planNow } from "../session/session.js";
+import { LEFT_OPEN_MS } from "./active-time.js";
 
 import type { SqliteHandle } from "../db/browser.js";
 
@@ -11,6 +12,10 @@ export interface GlanceDay {
   readonly remembered: number;
   readonly firsts: number;
   readonly firstsRemembered: number;
+  /** Time on cards, without the cards in `leftOpen`. */
+  readonly activeMs: number;
+  /** Reviews whose card was open longer than `LEFT_OPEN_MS`. */
+  readonly leftOpen: number;
 }
 
 export interface GlanceForecastDay {
@@ -37,6 +42,8 @@ export interface Glance {
     readonly date: string;
     readonly reviews: number;
     readonly remembered: number;
+    readonly activeMs: number;
+    readonly leftOpen: number;
     readonly due: number;
     readonly fresh: number;
   };
@@ -72,9 +79,11 @@ const PER_DAY = `
 SELECT date, count(*) AS reviews,
        COALESCE(sum(remembered), 0) AS remembered,
        COALESCE(sum(first), 0) AS firsts,
-       COALESCE(sum(first * remembered), 0) AS firsts_remembered
+       COALESCE(sum(first * remembered), 0) AS firsts_remembered,
+       COALESCE(sum(CASE WHEN duration_ms <= ${LEFT_OPEN_MS} THEN duration_ms END), 0) AS active_ms,
+       COALESCE(sum(duration_ms > ${LEFT_OPEN_MS}), 0) AS left_open
   FROM (
-    SELECT substr(r.reviewed_at, 1, 10) AS date, r.remembered,
+    SELECT substr(r.reviewed_at, 1, 10) AS date, r.remembered, r.duration_ms,
            -- A track's FIRST press: no earlier review of it. One seek on reviews_track,
            -- and only over the fortnight the chart shows (second bound): across the
            -- whole 400-day window it cost 151 -> 194 ms on the laptop, measured.
@@ -200,6 +209,8 @@ export function collectGlance(db: SqliteHandle, options: GlanceOptions = {}): Gl
       remembered: Number(row["remembered"]),
       firsts: Number(row["firsts"]),
       firstsRemembered: Number(row["firsts_remembered"]),
+      activeMs: Number(row["active_ms"]),
+      leftOpen: Number(row["left_open"]),
     }))
     .filter((day) => day.date >= windowStart && day.date <= today);
 
@@ -220,7 +231,17 @@ export function collectGlance(db: SqliteHandle, options: GlanceOptions = {}): Gl
   const recent: GlanceDay[] = [];
   for (let i = 13; i >= 0; i -= 1) {
     const date = shiftDate(today, -i);
-    recent.push(byDate.get(date) ?? { date, reviews: 0, remembered: 0, firsts: 0, firstsRemembered: 0 });
+    recent.push(
+      byDate.get(date) ?? {
+        date,
+        reviews: 0,
+        remembered: 0,
+        firsts: 0,
+        firstsRemembered: 0,
+        activeMs: 0,
+        leftOpen: 0,
+      },
+    );
   }
 
   let streakDays = 0;
@@ -290,6 +311,8 @@ export function collectGlance(db: SqliteHandle, options: GlanceOptions = {}): Gl
       date: today,
       reviews: todayRow?.reviews ?? 0,
       remembered: todayRow?.remembered ?? 0,
+      activeMs: todayRow?.activeMs ?? 0,
+      leftOpen: todayRow?.leftOpen ?? 0,
       due: counts.due,
       fresh: counts.fresh,
     },

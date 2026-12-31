@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { openDatabase } from "../src/db/index.js";
 import { collectGlance, compareDeckPaths, shiftDate, shiftMonth } from "../src/dashboard/index.js";
+import { LEFT_OPEN_MS, spokenTime } from "../src/dashboard/active-time.js";
 import { recallOf } from "../src/dashboard/recall.js";
 
 const CORPUS = "build/hashigo.db";
@@ -105,6 +106,46 @@ describe("a day's % remembered leaves out a new card's first press", () => {
     } finally {
       db.close();
     }
+  });
+});
+
+describe("active time — 2026-12-31", () => {
+  it("adds up the time on cards, and leaves out a card left open over 5 minutes", () => {
+    const db = openDatabase(":memory:");
+    try {
+      db.prepare("INSERT INTO decks (id, name) VALUES ('d', 'D')").run();
+      db.prepare("INSERT INTO cards (id, deck_id) VALUES ('c', 'd')").run();
+      const track = (db.prepare("INSERT INTO card_tracks (card_id, kind) VALUES ('c', 'forward') RETURNING id").get() as { id: number }).id;
+      const review = db.prepare(
+        `INSERT INTO reviews (track_id, reviewed_at, tz_offset_minutes, time_unknown,
+                              remembered, elapsed_days, scheduled_days,
+                              next_scheduled_days, due_at, duration_ms, source)
+         VALUES (?, ?, 540, 0, 1, 1, 1, 2, '2027-01-02T00:00:00+09:00', ?, 'local')`,
+      );
+      review.run(track, "2026-12-30T09:00:00+09:00", 30_000);
+      review.run(track, "2026-12-31T09:00:00+09:00", 40_000);
+      review.run(track, "2026-12-31T09:10:00+09:00", LEFT_OPEN_MS);
+      review.run(track, "2026-12-31T10:20:00+09:00", LEFT_OPEN_MS + 1);
+      review.run(track, "2026-12-31T10:21:00+09:00", null);
+
+      const g = collectGlance(db as never, { today: "2026-12-31" });
+      expect(g.today).toMatchObject({ reviews: 4, activeMs: 340_000, leftOpen: 1 });
+      expect(g.recent.at(-1)).toMatchObject({ activeMs: 340_000, leftOpen: 1 });
+      expect(g.recent.at(-2)).toMatchObject({ activeMs: 30_000, leftOpen: 0 });
+      expect(g.recent.at(-3)).toMatchObject({ activeMs: 0, leftOpen: 0 });
+    } finally {
+      db.close();
+    }
+  });
+
+  it("reads as hours and minutes", () => {
+    expect([0, 20_000, 60_000, 3_570_000, 5_052_000].map(spokenTime)).toEqual([
+      "0 min",
+      "under 1 min",
+      "1 min",
+      "1h 0m",
+      "1h 24m",
+    ]);
   });
 });
 
