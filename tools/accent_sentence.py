@@ -116,6 +116,7 @@ def counted_nani(features):
 # The adjective endings whose head sits one mora before the dictionary form's.
 INFLECTED_ADJECTIVE_ENDINGS = {"連用テ接続": "ク", "連用タ接続": "カッ", "仮定形": "ケレ"}
 KATAKANA = re.compile(r"[ァ-ヺー]")
+HIRAGANA_WORD = re.compile(r"[ぁ-ゖー]+")
 SPECIAL_MORAE = frozenset("ンーッ")
 
 
@@ -150,6 +151,39 @@ def inflected_adjective(features):
             head -= 1
         feature["acc"] = head
     return features
+
+
+def own_word(features):
+    """長年人を騙す IS ながねん ひとを, NOT ながねんじんを (2026-12-31).
+
+    OpenJTalk takes a one-kanji noun after certain words for a suffix: 人 is ジン after a
+    time word (長年人を, 昨日人に, 最近人が) and after a hiragana word (だらしない人 splits as
+    だら+しない+人), and 酒 is シュ in 毎日酒を. There it is a word of its own, so it takes the
+    reading and accent OpenJTalk gives it alone (ヒト, サケ) and starts its own phrase.
+    A real suffix keeps its reading: 外国人, 現代人 and アメリカ人 (the word before is an
+    ordinary noun or katakana), 三人 (tagged ニン), 果実酒.
+
+    黄金色 is こがねいろ, one dictionary entry that a following particle makes it split as
+    黄金+色 (おうごんしょく). Google's voice says こがねいろ on all three sentences that have it."""
+    out = []
+    for feature in features:
+        previous = out[-1] if out else None
+        word = feature["string"]
+        if previous is not None and feature.get("pos_group1") == "接尾":
+            if word == "色" and previous["string"] == "黄金":
+                whole = dict(pyopenjtalk.run_frontend("黄金色")[0])
+                whole["chain_flag"] = previous["chain_flag"]
+                out[-1] = whole
+                continue
+            after_time = (previous.get("pos_group1") == "副詞可能"
+                          or previous["string"] in ("毎日", "毎晩", "毎朝", "毎夜"))
+            after_kana = HIRAGANA_WORD.fullmatch(previous["string"]) is not None
+            if ((word == "人" and feature["pron"] == "ジン" and (after_time or after_kana))
+                    or (word == "酒" and feature["pron"] == "シュ" and after_time)):
+                feature = dict(pyopenjtalk.run_frontend(word)[0])
+                feature["chain_flag"] = 0
+        out.append(feature)
+    return out
 
 
 def head_word(features, word, accent):
@@ -189,7 +223,7 @@ def analyse(text, word=None, accent=None):
     lies inside the word itself. Merging the word changes how OpenJTalk joins it to its
     neighbours, and measured on 417 sentences that rewrote a neighbour's accent in many of the
     48 that changed (いずれ彼女に flattened 彼女). Outside the word, the plain marks stand."""
-    base = inflected_adjective(counted_nani(pyopenjtalk.run_frontend(text)))
+    base = inflected_adjective(counted_nani(own_word(pyopenjtalk.run_frontend(text))))
     plain = analyse_features(base)
     if word is None or plain[0] is None:
         return plain

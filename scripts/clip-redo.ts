@@ -95,8 +95,18 @@ try {
   const clips: Stored[] = [];
   const replacedInStore = new Set<string>();
   const live = new Set<string>();
-  for (const key of keys) {
-    const r = await json<Stored>(`/generated/${encodeURIComponent(key)}`).catch(() => null);
+  // 24 at a time: one by one, 2,708 records took 12 minutes (2026-12-30); this way a run takes under two.
+  const records: (Stored | null)[] = new Array<Stored | null>(keys.length).fill(null);
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: 24 }, async () => {
+      while (next < keys.length) {
+        const at = next++;
+        records[at] = await json<Stored>(`/generated/${encodeURIComponent(keys[at] as string)}`).catch(() => null);
+      }
+    }),
+  );
+  for (const r of records) {
     if (r === null || r.options?.["probe"]) continue;
     if (typeof r.audio === "string") live.add(sha(r.audio));
     if (typeof r.replaces === "string") replacedInStore.add(r.replaces);
