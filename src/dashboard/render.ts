@@ -1,4 +1,5 @@
 import { TARGET_RETENTION as TARGET_RETENTION_SETTING } from "../scheduler/policy.js";
+import { heatBin } from "./heat.js";
 import { LOCALES, type Labels, type Locale } from "./labels.js";
 import {
   BEYOND_YEAR_LABEL,
@@ -86,14 +87,6 @@ const CELL = 10;
 const PITCH = 13;
 const HEAT_GUTTER = 26;
 const MONTH_BAND = 14;
-
-function heatBin(reviews: number, thresholds: readonly [number, number, number]): number {
-  if (reviews <= 0) return 0;
-  if (reviews <= thresholds[0]) return 1;
-  if (reviews <= thresholds[1]) return 2;
-  if (reviews <= thresholds[2]) return 3;
-  return 4;
-}
 
 function heatmapYear(
   year: string,

@@ -1,6 +1,7 @@
 import type { SqliteHandle } from "../db/browser.js";
 import { INTERVAL_BASES, type IntervalBasis } from "../schema/index.js";
 import { queueCounts, reviewForecast } from "../scheduler/queue.js";
+import { heatThresholds } from "./heat.js";
 
 export interface DateWindow {
   readonly id: string;
@@ -359,16 +360,7 @@ export function activityByYear(db: SqliteHandle, window: DateWindow = ALL_TIME):
   }));
 }
 
-export function heatThresholds(days: readonly DayActivity[]): readonly [number, number, number] {
-  const counts = days.map((d) => d.reviews).sort((a, b) => a - b);
-  if (counts.length === 0) return [1, 2, 3];
-  const at = (q: number): number =>
-    counts[Math.min(counts.length - 1, Math.floor(counts.length * q))] ?? 1;
-  const t1 = Math.max(1, at(0.25));
-  const t2 = Math.max(t1 + 1, at(0.5));
-  const t3 = Math.max(t2 + 1, at(0.75));
-  return [t1, t2, t3];
-}
+export { heatThresholds };
 
 export const INTERVAL_BUCKETS: readonly { readonly bucket: number; readonly label: string }[] = [
   { bucket: 0, label: "unknown" },

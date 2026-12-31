@@ -1321,3 +1321,17 @@ imported and stored; they simply have no field to render them.
      because writing practice makes minutes on one card real study.
    * On his data that day: 1h 24m, with 6 cards left out; every card counted would say 3h 16m.
    * The full report still adds up every duration, so its hours run higher.
+96. **The dashboard takes four things from Mochi's.** 2026-12-31, Zach compared the two and said
+   *"agreed"* to: totals beside the period before, one range picker, the year heatmap, and
+   two-tone deck bars.
+   * **Range picker:** 14 days, 12 weeks, 12 months, for reviews, active time and new tracks. The
+     forecast stays at 14 days. Weeks are seven days ending today, so none is part-full.
+   * **The period before** is a real total. Mochi prints one point of the line there. 12 months
+     compares with the same dates a year earlier, so a part month never meets a full one.
+   * **The year** fits the panel without sideways scrolling, and a press prints the day.
+   * **Well known = a year or more between reviews.** 21 days, the full report's "mature", was
+     tried first: 8,866 of his 9,010 learned tracks passed it, so the bar said nothing. A year
+     splits them 4,795 to 4,215 (the November copy of his data).
+   * **One "remembered".** Every percentage on the page leaves out a new card's first press. "done
+     today" and the last-30 and all-time tiles used to count it. The full report still does.
+   * **Skipped, with Zach:** the interval chart, exact dates, the cumulative chart, a deck filter.

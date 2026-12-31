@@ -3,20 +3,13 @@ import { liveTrack } from "../scheduler/predicates.js";
 import { readSessionSettings } from "../session/settings.js";
 import { planNow } from "../session/session.js";
 import { LEFT_OPEN_MS } from "./active-time.js";
+import { shiftDate, shiftMonth } from "./dates.js";
+import { historyFrom, sumDays, type StudyDay, type StudySums } from "./ranges.js";
+import type { RecallDay } from "./recall.js";
 
 import type { SqliteHandle } from "../db/browser.js";
 
-export interface GlanceDay {
-  readonly date: string;
-  readonly reviews: number;
-  readonly remembered: number;
-  readonly firsts: number;
-  readonly firstsRemembered: number;
-  /** Time on cards, without the cards in `leftOpen`. */
-  readonly activeMs: number;
-  /** Reviews whose card was open longer than `LEFT_OPEN_MS`. */
-  readonly leftOpen: number;
-}
+export type GlanceDay = StudyDay;
 
 export interface GlanceForecastDay {
   readonly date: string;
@@ -35,29 +28,20 @@ export interface GlanceDeck {
   readonly depth: number;
   readonly live: number;
   readonly learned: number;
+  /** Learned, with a year or more between its last review and the next (decision 96). */
+  readonly wellKnown: number;
 }
 
 export interface Glance {
-  readonly today: {
-    readonly date: string;
-    readonly reviews: number;
-    readonly remembered: number;
-    readonly activeMs: number;
-    readonly leftOpen: number;
+  readonly today: StudyDay & {
     readonly due: number;
     readonly fresh: number;
   };
   readonly streakDays: number;
-  /** The daily new-card limit (`new.limit`), what a full day of `recent[].firsts` reaches. */
+  /** The daily new-card limit (`new.limit`), what a full day of `days[].firsts` reaches. */
   readonly newLimit: number;
-  readonly last30: {
-    readonly reviews: number;
-    readonly retention: number | null;
-    readonly activeDays: number;
-  };
-  readonly allTime: {
-    readonly reviews: number;
-    readonly retention: number | null;
+  readonly last30: StudySums & { readonly activeDays: number };
+  readonly allTime: RecallDay & {
     readonly firstDate: string | null;
     readonly lastDate: string | null;
   };
@@ -67,33 +51,29 @@ export interface Glance {
     readonly live: number;
     readonly learned: number;
   };
-  readonly recent: readonly GlanceDay[];
+  /** Days with a review, oldest first, as far back as the longest range compares. */
+  readonly days: readonly GlanceDay[];
   readonly forecast: readonly GlanceForecastDay[];
   readonly learnedByMonth: readonly GlanceLearnedMonth[];
   readonly decks: readonly GlanceDeck[];
 }
 
-const WINDOW_DAYS = 400;
-
 const PER_DAY = `
-SELECT date, count(*) AS reviews,
+SELECT substr(reviewed_at, 1, 10) AS date, count(*) AS reviews,
        COALESCE(sum(remembered), 0) AS remembered,
-       COALESCE(sum(first), 0) AS firsts,
-       COALESCE(sum(first * remembered), 0) AS firsts_remembered,
        COALESCE(sum(CASE WHEN duration_ms <= ${LEFT_OPEN_MS} THEN duration_ms END), 0) AS active_ms,
        COALESCE(sum(duration_ms > ${LEFT_OPEN_MS}), 0) AS left_open
-  FROM (
-    SELECT substr(r.reviewed_at, 1, 10) AS date, r.remembered, r.duration_ms,
-           -- A track's FIRST press: no earlier review of it. One seek on reviews_track,
-           -- and only over the fortnight the chart shows (second bound): across the
-           -- whole 400-day window it cost 151 -> 194 ms on the laptop, measured.
-           CASE WHEN r.reviewed_at >= ? THEN NOT EXISTS (
-             SELECT 1 FROM reviews p WHERE p.track_id = r.track_id AND p.reviewed_at < r.reviewed_at
-           ) ELSE 0 END AS first
-      FROM reviews r
-     WHERE r.reviewed_at >= ?
-  )
+  FROM reviews
+ WHERE reviewed_at >= ?
  GROUP BY date ORDER BY date`;
+
+// SQLite takes a bare column beside min() from the row that holds the minimum, so
+// `remembered` here is the first press's own.
+const FIRSTS_PER_DAY = `
+SELECT substr(first_at, 1, 10) AS date, count(*) AS firsts,
+       COALESCE(sum(remembered), 0) AS remembered
+  FROM (SELECT min(reviewed_at) AS first_at, remembered FROM reviews GROUP BY track_id)
+ GROUP BY date`;
 
 const ALL_TIME = `SELECT count(*) AS reviews, COALESCE(sum(remembered), 0) AS remembered FROM reviews`;
 
@@ -125,11 +105,16 @@ SELECT f.month AS month, count(*) AS learned
  WHERE ${liveTrack()}
  GROUP BY f.month ORDER BY f.month`;
 
+/** Not the full report's 21 days: 98% of what he has learned is past that. */
+const WELL_KNOWN_DAYS = 365;
+
 const DECK_LEARNED = `
 WITH per_deck AS (
   SELECT c.deck_id AS deck_id,
          count(*) AS live,
-         sum(CASE WHEN t.reps > 0 THEN 1 ELSE 0 END) AS learned
+         sum(CASE WHEN t.reps > 0 THEN 1 ELSE 0 END) AS learned,
+         sum(CASE WHEN t.reps > 0 AND COALESCE(t.scheduled_days, 0) >= ${WELL_KNOWN_DAYS}
+                  THEN 1 ELSE 0 END) AS well_known
     FROM card_tracks t
     JOIN cards c ON c.id = t.card_id
    WHERE ${liveTrack()}
@@ -139,7 +124,8 @@ SELECT an.ancestor_id            AS deck_id,
        dp.path                   AS path,
        dp.depth                  AS depth,
        COALESCE(sum(p.live), 0)    AS live,
-       COALESCE(sum(p.learned), 0) AS learned
+       COALESCE(sum(p.learned), 0) AS learned,
+       COALESCE(sum(p.well_known), 0) AS well_known
   FROM deck_ancestry an
   JOIN deck_paths dp ON dp.deck_id = an.ancestor_id
   LEFT JOIN per_deck p ON p.deck_id = an.deck_id
@@ -175,21 +161,7 @@ function compareNatural(a: string, b: string): number {
   return left.length - right.length;
 }
 
-export function shiftDate(date: string, days: number): string {
-  const at = new Date(`${date}T00:00:00Z`).getTime();
-  return new Date(at + days * 86_400_000).toISOString().slice(0, 10);
-}
-
-export function shiftMonth(month: string, months: number): string {
-  const year = Number(month.slice(0, 4));
-  const index = Number(month.slice(5, 7)) - 1 + months;
-  const at = new Date(Date.UTC(year, index, 1));
-  return at.toISOString().slice(0, 7);
-}
-
-function ratio(remembered: number, reviews: number): number | null {
-  return reviews === 0 ? null : remembered / reviews;
-}
+export { shiftDate, shiftMonth };
 
 export interface GlanceOptions {
   readonly today?: string;
@@ -199,50 +171,32 @@ export function collectGlance(db: SqliteHandle, options: GlanceOptions = {}): Gl
   // The plan's day, not the device clock: late night mode keeps yesterday until 06:00.
   const today = options.today ?? planNow(db).slice(0, 10);
 
-  const floor = shiftDate(today, -(WINDOW_DAYS + 1));
-  const windowStart = shiftDate(today, -(WINDOW_DAYS - 1));
-  const firstsFrom = shiftDate(today, -14);
-  const days = (db.prepare(PER_DAY).all(firstsFrom, floor) as Record<string, unknown>[])
-    .map((row) => ({
-      date: String(row["date"]),
-      reviews: Number(row["reviews"]),
-      remembered: Number(row["remembered"]),
-      firsts: Number(row["firsts"]),
-      firstsRemembered: Number(row["firsts_remembered"]),
-      activeMs: Number(row["active_ms"]),
-      leftOpen: Number(row["left_open"]),
-    }))
-    .filter((day) => day.date >= windowStart && day.date <= today);
+  const firstsByDate = new Map(
+    (db.prepare(FIRSTS_PER_DAY).all() as { date: string; firsts: number; remembered: number }[]).map(
+      (row) => [String(row.date), { firsts: Number(row.firsts), remembered: Number(row.remembered) }],
+    ),
+  );
+  const days: GlanceDay[] = (
+    db.prepare(PER_DAY).all(historyFrom(today)) as Record<string, unknown>[]
+  )
+    .map((row) => {
+      const date = String(row["date"]);
+      const first = firstsByDate.get(date);
+      return {
+        date,
+        reviews: Number(row["reviews"]),
+        remembered: Number(row["remembered"]),
+        firsts: first?.firsts ?? 0,
+        firstsRemembered: first?.remembered ?? 0,
+        activeMs: Number(row["active_ms"]),
+        leftOpen: Number(row["left_open"]),
+      };
+    })
+    .filter((day) => day.date <= today);
 
   const byDate = new Map(days.map((day) => [day.date, day]));
-  const todayRow = byDate.get(today);
-
   const from30 = shiftDate(today, -29);
-  let reviews30 = 0;
-  let remembered30 = 0;
-  let active30 = 0;
-  for (const day of days) {
-    if (day.date < from30) continue;
-    reviews30 += day.reviews;
-    remembered30 += day.remembered;
-    active30 += 1;
-  }
-
-  const recent: GlanceDay[] = [];
-  for (let i = 13; i >= 0; i -= 1) {
-    const date = shiftDate(today, -i);
-    recent.push(
-      byDate.get(date) ?? {
-        date,
-        reviews: 0,
-        remembered: 0,
-        firsts: 0,
-        firstsRemembered: 0,
-        activeMs: 0,
-        leftOpen: 0,
-      },
-    );
-  }
+  const last30 = sumDays(days, from30, today);
 
   let streakDays = 0;
   let cursor = byDate.has(today) ? today : shiftDate(today, -1);
@@ -290,6 +244,7 @@ export function collectGlance(db: SqliteHandle, options: GlanceOptions = {}): Gl
       depth: number;
       live: number;
       learned: number;
+      well_known: number;
     }[]
   ).map((row) => ({
     deckId: String(row.deck_id),
@@ -297,9 +252,11 @@ export function collectGlance(db: SqliteHandle, options: GlanceOptions = {}): Gl
     depth: Number(row.depth),
     live: Number(row.live),
     learned: Number(row.learned),
+    wellKnown: Number(row.well_known),
   }))
   .sort((a, b) => compareDeckPaths(a.path, b.path));
 
+  const allFirsts = [...firstsByDate.values()];
   const counts = queueCounts(db);
   const forecast = reviewForecast(db, { days: 14 }).map((day) => ({
     date: day.date,
@@ -308,23 +265,18 @@ export function collectGlance(db: SqliteHandle, options: GlanceOptions = {}): Gl
 
   return {
     today: {
+      ...sumDays(days, today, today),
       date: today,
-      reviews: todayRow?.reviews ?? 0,
-      remembered: todayRow?.remembered ?? 0,
-      activeMs: todayRow?.activeMs ?? 0,
-      leftOpen: todayRow?.leftOpen ?? 0,
       due: counts.due,
       fresh: counts.fresh,
     },
     streakDays,
-    last30: {
-      reviews: reviews30,
-      retention: ratio(remembered30, reviews30),
-      activeDays: active30,
-    },
+    last30: { ...last30, activeDays: days.filter((day) => day.date >= from30).length },
     allTime: {
       reviews: Number(allRow.reviews),
-      retention: ratio(Number(allRow.remembered), Number(allRow.reviews)),
+      remembered: Number(allRow.remembered),
+      firsts: allFirsts.reduce((sum, first) => sum + first.firsts, 0),
+      firstsRemembered: allFirsts.reduce((sum, first) => sum + first.remembered, 0),
       firstDate: span.first_at === null ? null : span.first_at.slice(0, 10),
       lastDate: span.last_at === null ? null : span.last_at.slice(0, 10),
     },
@@ -334,7 +286,7 @@ export function collectGlance(db: SqliteHandle, options: GlanceOptions = {}): Gl
       live: Number(collection.live),
       learned: Number(collection.learned),
     },
-    recent,
+    days,
     newLimit: readSessionSettings(db).newLimit,
     forecast,
     learnedByMonth,

@@ -2,9 +2,14 @@ import Database from "better-sqlite3";
 import { describe, expect, it } from "vitest";
 
 import { openDatabase } from "../src/db/index.js";
-import { collectGlance, compareDeckPaths, shiftDate, shiftMonth } from "../src/dashboard/index.js";
+import { collectGlance, compareDeckPaths, shiftDate, shiftMonth, type Glance } from "../src/dashboard/index.js";
 import { LEFT_OPEN_MS, spokenTime } from "../src/dashboard/active-time.js";
+import { heatDates } from "../src/dashboard/heat.js";
+import { rangeView } from "../src/dashboard/ranges.js";
 import { recallOf } from "../src/dashboard/recall.js";
+
+const fortnight = (g: Glance) =>
+  rangeView(g.days, g.today.date, "14d").bars.map((bar) => ({ ...bar, date: bar.from }));
 
 const CORPUS = "build/hashigo.db";
 
@@ -97,10 +102,10 @@ describe("a day's % remembered leaves out a new card's first press", () => {
       review.run(id("new"), "2026-10-29T09:05:00+09:00", 0);
 
       const g = collectGlance(db as never, { today: "2026-10-29" });
-      const day = g.recent.at(-1)!;
+      const day = fortnight(g).at(-1)!;
       expect(day).toMatchObject({ reviews: 2, remembered: 1, firsts: 1, firstsRemembered: 0 });
       expect(recallOf(day)).toBe(1);
-      const first = g.recent.find((d) => d.date === "2026-10-20")!;
+      const first = fortnight(g).find((d) => d.date === "2026-10-20")!;
       expect(first).toMatchObject({ reviews: 1, firsts: 1 });
       expect(recallOf(first)).toBeNull();
     } finally {
@@ -130,9 +135,9 @@ describe("active time — 2026-12-31", () => {
 
       const g = collectGlance(db as never, { today: "2026-12-31" });
       expect(g.today).toMatchObject({ reviews: 4, activeMs: 340_000, leftOpen: 1 });
-      expect(g.recent.at(-1)).toMatchObject({ activeMs: 340_000, leftOpen: 1 });
-      expect(g.recent.at(-2)).toMatchObject({ activeMs: 30_000, leftOpen: 0 });
-      expect(g.recent.at(-3)).toMatchObject({ activeMs: 0, leftOpen: 0 });
+      expect(fortnight(g).at(-1)).toMatchObject({ activeMs: 340_000, leftOpen: 1 });
+      expect(fortnight(g).at(-2)).toMatchObject({ activeMs: 30_000, leftOpen: 0 });
+      expect(fortnight(g).at(-3)).toMatchObject({ activeMs: 0, leftOpen: 0 });
     } finally {
       db.close();
     }
@@ -169,8 +174,8 @@ describe("new tracks per day, against the daily limit — 2026-11-30", () => {
       }
       const g = collectGlance(db as never, { today: "2026-11-30" });
       expect(g.newLimit).toBe(15);
-      expect(g.recent).toHaveLength(14);
-      const on = (date: string) => g.recent.find((d) => d.date === date)!;
+      expect(fortnight(g)).toHaveLength(14);
+      const on = (date: string) => fortnight(g).find((d) => d.date === date)!;
       expect(on("2026-11-28").firsts).toBe(3);
       expect(on("2026-11-29")).toMatchObject({ reviews: 0, firsts: 0 });
       expect(on("2026-11-30")).toMatchObject({ reviews: 1, firsts: 0 });
@@ -191,19 +196,22 @@ describe("the glance", () => {
         .prepare("SELECT count(*) AS n, sum(remembered) AS ok FROM reviews")
         .get() as { n: number; ok: number };
       expect(g.allTime.reviews).toBe(all.n);
-      expect(g.allTime.retention).toBeCloseTo(all.ok / all.n, 10);
       expect(g.allTime.reviews).toBe(103_110);
-      expect(g.allTime.retention).toBeCloseTo(0.9624, 4);
+      expect(g.allTime.remembered / g.allTime.reviews).toBeCloseTo(0.9624, 4);
+      const firsts = db
+        .prepare("SELECT count(DISTINCT track_id) AS n FROM reviews")
+        .get() as { n: number };
+      expect(g.allTime.firsts).toBe(firsts.n);
 
       const cards = (db.prepare("SELECT count(*) AS n FROM cards").get() as { n: number }).n;
       expect(g.collection.cards).toBe(cards);
       expect(g.collection.live).toBeLessThanOrEqual(g.collection.tracks);
 
-      expect(g.recent).toHaveLength(14);
-      for (let i = 1; i < g.recent.length; i += 1) {
-        expect(g.recent[i]!.date).toBe(shiftDate(g.recent[i - 1]!.date, 1));
+      expect(fortnight(g)).toHaveLength(14);
+      for (let i = 1; i < fortnight(g).length; i += 1) {
+        expect(fortnight(g)[i]!.date).toBe(shiftDate(fortnight(g)[i - 1]!.date, 1));
       }
-      expect(g.recent.at(-1)!.date).toBe(g.today.date);
+      expect(fortnight(g).at(-1)!.date).toBe(g.today.date);
 
       expect(g.forecast).toHaveLength(14);
       expect(g.forecast[0]!.date).toBe(shiftDate(g.today.date, 1));
@@ -248,12 +256,12 @@ describe("the glance", () => {
     try {
       const g = collectGlance(db, { today: "2026-08-26" });
       expect(g.allTime.reviews).toBe(0);
-      expect(g.allTime.retention).toBeNull();
+      expect(recallOf(g.allTime)).toBeNull();
       expect(g.allTime.firstDate).toBeNull();
-      expect(g.last30.retention).toBeNull();
+      expect(recallOf(g.last30)).toBeNull();
       expect(g.streakDays).toBe(0);
-      expect(g.recent).toHaveLength(14);
-      expect(g.recent.every((day) => day.reviews === 0)).toBe(true);
+      expect(fortnight(g)).toHaveLength(14);
+      expect(fortnight(g).every((day) => day.reviews === 0)).toBe(true);
     } finally {
       db.close();
     }
@@ -312,6 +320,7 @@ describe("learned", () => {
 
       for (const deck of g.decks) {
         expect(deck.learned).toBeLessThanOrEqual(deck.live);
+        expect(deck.wellKnown).toBeLessThanOrEqual(deck.learned);
         expect(deck.depth).toBeGreaterThanOrEqual(0);
       }
       const paths = g.decks.map((deck) => deck.path);
@@ -354,6 +363,68 @@ describe("learned", () => {
       expect(g.learnedByMonth.every((month) => month.learned === 0)).toBe(true);
       expect(g.learnedByMonth.every((month) => month.cumulative === 0)).toBe(true);
       expect(g.learnedByMonth.at(-1)!.month).toBe("2026-08");
+    } finally {
+      db.close();
+    }
+  });
+});
+
+describe("ranges, against the period before — 2026-12-31", () => {
+  const day = (date: string, reviews: number) => ({
+    date, reviews, remembered: reviews, firsts: 0, firstsRemembered: 0, activeMs: 1000, leftOpen: 0,
+  });
+
+  it("14 days and 12 weeks end today and compare with the same length just before", () => {
+    const days = [day("2026-12-04", 100), day("2026-12-17", 5), day("2026-12-18", 7), day("2026-12-31", 2)];
+    const fortnightView = rangeView(days, "2026-12-31", "14d");
+    expect(fortnightView.bars).toHaveLength(14);
+    expect(fortnightView.total).toMatchObject({ from: "2026-12-18", to: "2026-12-31", reviews: 9 });
+    expect(fortnightView.before).toMatchObject({ from: "2026-12-04", to: "2026-12-17", reviews: 105 });
+
+    const weeks = rangeView(days, "2026-12-31", "12w");
+    expect(weeks.bars).toHaveLength(12);
+    expect(weeks.bars.at(-1)).toMatchObject({ from: "2026-12-25", to: "2026-12-31", reviews: 2 });
+    expect(weeks.bars.reduce((sum, bar) => sum + bar.reviews, 0)).toBe(weeks.total.reviews);
+    expect(shiftDate(weeks.before.to, 1)).toBe(weeks.total.from);
+  });
+
+  it("12 months compares with the same dates a year earlier, not a full month against a part", () => {
+    const days = [day("2025-06-10", 4), day("2025-06-20", 50), day("2026-06-10", 3)];
+    const view = rangeView(days, "2026-06-15", "12m");
+    expect(view.bars).toHaveLength(12);
+    expect(view.bars.at(-1)).toMatchObject({ from: "2026-06-01", to: "2026-06-15", reviews: 3 });
+    expect(view.before).toMatchObject({ from: "2024-07-01", to: "2025-06-15", reviews: 4 });
+    expect(view.total).toMatchObject({ from: "2025-07-01", to: "2026-06-15", reviews: 3 });
+  });
+
+  it("the year chart starts on a Monday and ends today", () => {
+    for (const today of ["2026-12-31", "2027-01-03", "2027-01-04"]) {
+      const dates = heatDates(today);
+      expect(new Date(`${dates[0]}T00:00:00Z`).getUTCDay()).toBe(1);
+      expect(dates.at(-1)).toBe(today);
+      expect(dates.length).toBeGreaterThanOrEqual(365);
+      expect(dates.length).toBeLessThanOrEqual(371);
+    }
+  });
+});
+
+describe("well known", () => {
+  it("is learned, with a year or more between reviews", () => {
+    const db = openDatabase(":memory:");
+    try {
+      db.prepare("INSERT INTO decks (id, name) VALUES ('d', 'D')").run();
+      const rows = [["a", 4, 364], ["b", 4, 365], ["c", 0, 400]] as const;
+      for (const [id, reps, days] of rows) {
+        db.prepare("INSERT INTO cards (id, deck_id) VALUES (?, 'd')").run(id);
+        db.prepare(
+          "INSERT INTO card_tracks (card_id, kind, reps, scheduled_days) VALUES (?, 'forward', ?, ?)",
+        ).run(id, reps, days);
+      }
+      expect(collectGlance(db, { today: "2026-12-31" }).decks[0]).toMatchObject({
+        live: 3,
+        learned: 2,
+        wellKnown: 1,
+      });
     } finally {
       db.close();
     }

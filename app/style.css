@@ -3530,6 +3530,83 @@ input[data-answer="incorrect"] {
   font-style: normal;
 }
 
+/* ── how far back, and the total against the period before ── */
+.glance-ranges {
+  display: flex;
+  gap: var(--space-1);
+  margin-top: var(--space-5);
+}
+
+.glance-range {
+  background: var(--sunk);
+  border: 1px solid transparent;
+  border-radius: var(--radius-lg);
+  color: var(--ink);
+  cursor: pointer;
+  flex: 1 1 0;
+  font: inherit;
+  font-size: var(--fs-small);
+  font-weight: 600;
+  min-height: 44px;
+  min-width: 0;
+  padding: var(--space-1);
+}
+
+.glance-range[aria-pressed="true"] {
+  background: var(--indigo);
+  border-color: var(--indigo);
+  color: var(--card);
+}
+
+.glance-compare {
+  align-items: baseline;
+  color: var(--muted);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: var(--fs-caption);
+  font-variant-numeric: tabular-nums;
+  gap: 0 var(--space-3);
+  margin-bottom: var(--space-2);
+}
+
+.glance-compare b {
+  color: var(--ink-bright);
+  font-size: var(--fs-body);
+  font-weight: 600;
+}
+
+/* ── the year ──
+   Fitted to the panel, never scrolled sideways: seeing the whole year at once is the
+   point. `pan-y` leaves a sideways drag to the chart and the page's own scroll alone. */
+.glance-heat {
+  cursor: pointer;
+  display: block;
+  touch-action: pan-y;
+  width: 100%;
+}
+
+.glance-heat .is-picked {
+  stroke: var(--focus);
+  stroke-width: 1.5;
+}
+
+.glance-heat-months {
+  color: var(--muted);
+  font-size: var(--fs-label);
+  height: 1.5em;
+  position: relative;
+}
+
+.glance-heat-months span {
+  position: absolute;
+}
+
+.heat-0 { background: var(--hair); fill: var(--hair); }
+.heat-1 { background: color-mix(in srgb, var(--accent) 38%, var(--card)); fill: color-mix(in srgb, var(--accent) 38%, var(--card)); }
+.heat-2 { background: color-mix(in srgb, var(--accent) 57%, var(--card)); fill: color-mix(in srgb, var(--accent) 57%, var(--card)); }
+.heat-3 { background: color-mix(in srgb, var(--accent) 77%, var(--card)); fill: color-mix(in srgb, var(--accent) 77%, var(--card)); }
+.heat-4 { background: var(--accent); fill: var(--accent); }
+
 /* No chart library and no canvas. SPEC problem #1 is battery — the same reason
    the standalone report ships zero JavaScript — and a div with a percentage
    height computes once at layout and never again. */
@@ -3577,6 +3654,10 @@ input[data-answer="incorrect"] {
   height: 100%;
   justify-content: flex-end;
   min-width: 0;
+  /* Room for the tick, OUTSIDE the height a bar's percentage is taken from. Sharing it
+     squeezed every bar over about 85% to the same height on a laptop (2026-12-31). */
+  padding-bottom: var(--space-4);
+  position: relative;
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
   user-select: none;
@@ -3623,11 +3704,33 @@ input[data-answer="incorrect"] {
   width: 8px;
 }
 
+.glance-heat-key {
+  flex-wrap: wrap;
+}
+
+.glance-heat-key > span {
+  align-items: center;
+  display: inline-flex;
+  gap: var(--space-1);
+}
+
+.glance-heat-key i {
+  height: 8px;
+  width: 8px;
+}
+
+.glance-heat-key > span:last-child {
+  margin-left: auto;
+}
+
 .glance-tick {
   color: var(--muted);
+  bottom: 0;
   font-size: var(--fs-label);
-  margin-top: var(--space-1);
+  line-height: 1.2;
   overflow: hidden;
+  position: absolute;
+  right: 0;
   white-space: nowrap;
 }
 
@@ -3636,6 +3739,10 @@ input[data-answer="incorrect"] {
 @media (max-width: 520px) {
   .glance-tick {
     display: none;
+  }
+
+  .glance-col {
+    padding-bottom: 0;
   }
 }
 
@@ -3665,10 +3772,23 @@ input[data-answer="incorrect"] {
 
 .glance-deck {
   align-items: center;
+  -webkit-appearance: none;
+  appearance: none;
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
   display: grid;
+  font: inherit;
   grid-column: 1 / -1;
   grid-template-columns: subgrid;
   padding: 3px 0;
+  text-align: left;
+  touch-action: manipulation;
+}
+
+.glance-deck.is-picked {
+  background: var(--sunk);
 }
 
 .glance-deck-name {
@@ -3696,14 +3816,29 @@ input[data-answer="incorrect"] {
 .glance-deck-track {
   background: var(--edge);
   display: block;
-  height: 4px;
+  height: 6px;
   overflow: hidden;
+  position: relative;
 }
 
-/* Against that track: 4.95 light · 3.47 dark, both clear of the 3:1 that a
-   non-text boundary wants. */
-.glance-deck-fill {
+/* Two tones since 2026-12-31: learned in `--muted`, well known (a year or more) in
+   `--accent` on top. The tones sit closer than 3:1, so the gap at the end of the dark
+   part is a second signal, and pressing a row prints all three numbers. */
+.glance-deck-known {
   background: var(--accent);
+  border-right: 1px solid var(--card);
+  height: 100%;
+  left: 0;
+  position: absolute;
+  top: 0;
+}
+
+.glance-swatch.is-known {
+  background: var(--accent);
+}
+
+.glance-deck-fill {
+  background: var(--muted);
   display: block;
   height: 100%;
 }
@@ -3719,6 +3854,10 @@ input[data-answer="incorrect"] {
    in text and a done bar is 100% full, which is its own signal. The green is
    worth having and is worth nothing on its own. Do not move a fact onto it. */
 .glance-deck-fill.is-done {
+  background: color-mix(in srgb, var(--good) 60%, var(--card));
+}
+
+.glance-deck-fill.is-done + .glance-deck-known {
   background: var(--good);
 }
 
