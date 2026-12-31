@@ -1250,6 +1250,16 @@ words, the reason, and the measurement that settled it.
     scheduled task stays until a quiet week shows it isn't needed. Pinned by
     `test/accent-sources.test.ts`.
 
+92. **Sentence audio and OJAD lines are checked against each other, not trusted.** 2026-12-31,
+    Zach heard しゅを for 毎晩酒を and じんを for 長年人を, asked *"so you are saying that our
+    ojad line could be wrong"*, then *"fix them all please"*. Google's voice and OpenJTalk each
+    pick a reading, and neither sees the other's. 3,368 sentence clips were transcribed to kana
+    with Whisper large-v3 (local, kana tokens only, since kanji hides a misreading) and compared
+    with their lines: 44 lines, 9 Google clips and 9 読み were wrong and are fixed. Phrase fixes
+    live in `READING_OVERRIDES` (`src/accent/sentence.ts`), word-class ones in
+    `tools/accent_sentence.py`. Not covered: accent positions, a reading both get wrong the same
+    way, 2,632 sentences whose only clip was a Mochi voice, and 430 with no clip.
+
 ## Ratified 2026-08-22 — small calls an agent had made without authority
 
 `OVERNIGHT.md` §4 (in `notes/archive/`) listed ten; five were settled by later

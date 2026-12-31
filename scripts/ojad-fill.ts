@@ -114,7 +114,11 @@ try {
       .trim();
     const word = name === "" ? null : wordPronunciation(db as never, row.cardId, name);
     const accent = word !== null && word.waiting === false ? word.pronounce?.accent : undefined;
-    return accent === undefined ? row.sentence : `${row.sentence}\t${name}\t${accent}`;
+    if (accent === undefined) return row.sentence;
+    // A reading override can spell the head word in kana (一組で → ひとくみで): match its 読み then.
+    const reading = word?.waiting === false ? word.pronounce?.reading : undefined;
+    const said = !row.sentence.includes(name) && reading !== undefined ? reading : name;
+    return `${row.sentence}\t${said}\t${accent}`;
   };
   writeFileSync(sentencesFile, rows.map(lineFor).join("\n") + "\n", "utf8");
   const python = spawnSync(

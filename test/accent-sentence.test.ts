@@ -370,3 +370,18 @@ describe("the ojad pipeline survives a rename once it is declared", () => {
     }
   });
 });
+
+describe("the reading overrides found by transcribing the audio (2026-12-31)", () => {
+  it("reads 行って as おこなって only after を, and 何 as なん before です and でも", () => {
+    expect(applyReadingOverrides("実験を行っています。")).toBe("実験をおこなっています。");
+    expect(applyReadingOverrides("学校へ行っています。")).toBe("学校へ行っています。");
+    expect(applyReadingOverrides("明日の予定は何ですか？")).toBe("明日の予定はなんですか？");
+    expect(applyReadingOverrides("何も新しいことがない。")).toBe("何も新しいことがない。");
+  });
+
+  it("leaves the same kanji alone outside the phrase", () => {
+    for (const text of ["側面を見る。", "風呂に入る。", "話が長い。", "手が空いた。", "十分後に来る。"]) {
+      expect(applyReadingOverrides(text)).toBe(text);
+    }
+  });
+});
