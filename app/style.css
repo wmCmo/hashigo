@@ -3634,6 +3634,15 @@ input[data-answer="incorrect"] {
   min-height: 1.5em;
 }
 
+/* The deck list is taller than a phone, so its line stays in view while he presses a row. */
+.glance-read.is-sticky {
+  background: var(--card);
+  padding: var(--space-2) 0;
+  position: sticky;
+  top: calc(-1 * var(--space-4)); /* over the panel's own padding */
+  z-index: 1;
+}
+
 /* A column is a BUTTON now, so it needs the whole native button undone — the
    reset at the top of this file zeroes margin and padding and nothing else.
    `touch-action: manipulation` kills the 300ms tap delay and, with

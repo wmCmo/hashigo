@@ -493,7 +493,7 @@ function glanceTiles(rows: readonly (readonly [string, string, string])[]): HTML
 function glanceDecks(decks: readonly GlanceDeck[]): HTMLElement {
   const wrap = document.createElement("div");
   const readout = document.createElement("output");
-  readout.className = "glance-read";
+  readout.className = "glance-read is-sticky";
   readout.setAttribute("aria-live", "polite");
   const list = document.createElement("div");
   list.className = "glance-decks";
