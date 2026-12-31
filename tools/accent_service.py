@@ -1,12 +1,12 @@
-"""The accent helper as a cloud service, for everyone who is not on Zach's laptop.
+"""The accent pipeline as a cloud service, for every device (decisions 87, 91, 94).
 
     ACCENT_SECRET=... PORT=8080 python tools/accent_service.py
 
 Decision 87. Zach, 2026-12-20, on friends' cards having no OJAD: *"do you think we
 can let the cloud use my pc workflow...?"*, then Cloud Run over a tunnel to his PC.
 
-NOTHING HERE IS A SECOND PIPELINE: `derive` and `sentence` are the laptop
-helper's own functions (`accent_helper.py`), with the same dictionaries pinned in
+NOTHING HERE IS A SECOND PIPELINE: `derive` and `sentence` are the pipeline's
+own functions (`accent_answers.py`), with the same dictionaries pinned in
 the image (`tools/accent-service/Dockerfile`), so a friend's 型 and OJAD are the
 answers his laptop would give.
 
@@ -25,7 +25,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from accent_helper import VERSION, derive, sentence  # noqa: E402
+from accent_answers import VERSION, derive, sentence  # noqa: E402
 
 SECRET = os.environ.get("ACCENT_SECRET", "")
 # One friend's card is one key and one sentence; the Worker sends at most 50.

@@ -100,7 +100,7 @@ const ROLE_MEANING: Readonly<Record<string, string>> = {
     "rather than by the field's name",
   "reading-switch": "switches between the produce and identify drills",
   reading:
-    "the kana of its input word, shown as furigana. Filled by the laptop's helper, " +
+    "the kana of its input word, shown as furigana. Filled by the accent service, " +
     "never typed",
 };
 

@@ -26,7 +26,7 @@ import {
   templateRow,
 } from "./ops.js";
 import { newCardFrom, setReviewCard } from "./found-in.js";
-import { fillAccents } from "./accent-helper.js";
+import { fillAccents } from "./accent-fill.js";
 import { watchForUpdates } from "./update-check.js";
 import { localDate, shouldStartNewDay } from "./new-day.js";
 import { isFocused, restoreMode } from "./focus.js";
@@ -1588,7 +1588,7 @@ function openEditorFor(
             reply.cleared.length === 0
               ? `saved ${field.name}`
               : `saved ${field.name} — emptied ${reply.cleared.map((gone) => gone.name).join(", ")} ` +
-                `for the laptop's helper to fill for the new word`;
+                `to fill again for the new word`;
           status.classList.remove("bad");
           pushUndo({
             describe: `edit of ${field.name} on ${card.loaded.name || card.cardId}`,
@@ -1998,7 +1998,8 @@ async function boot(): Promise<void> {
     void fillAccents(
       undefined,
       (text) => line(text, "good"),
-      (text) => say(text, true),
+      // Offline at boot is ordinary: only a card he just made says when it had to wait.
+      (text) => line(text, "good"),
       async (cardIds) => {
         for (const cardId of cardIds) await autoFill(cardId);
       },

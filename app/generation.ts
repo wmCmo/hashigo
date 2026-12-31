@@ -1,7 +1,7 @@
 import { audioAddress } from "../src/render/audio.js";
 import type { MountedCard, Pronunciation, SentenceVoice } from "../src/review/index.js";
 import { readingsFromLine, type SentenceReading } from "../src/accent/readings.js";
-import { lineOf } from "./accent-helper.js";
+import { lineOf } from "./accent-fill.js";
 import { ask } from "./worker-client.js";
 import { bareLayer, closeIfTop, closeTop, layerHost, layers, registerLayer } from "./layers.js";
 import { el } from "./dom.js";
@@ -204,7 +204,7 @@ async function requestClip(
   const was = button.textContent;
   const word = await ask<"pronunciation">({ kind: "pronunciation", cardId: card.cardId, text: request.text });
   if (word.waiting) {
-    say("this word's clip waits for its reading — the laptop's helper fills 読み and 型 first");
+    say("this word's clip waits for its reading — 読み and 型 are filled first");
     button.disabled = false;
     return;
   }

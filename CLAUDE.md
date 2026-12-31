@@ -14,8 +14,8 @@ Repo: <https://github.com/wmCmo/hashigo>, pushed as the `wmCmo` account.
 - `src/` is the library: `db`, `schema`, `import`, `render`, `review`, `scheduler` (FSRS-6),
   `session`, `sync`, `generate` (TTS and example sentences, proxied through the Worker),
   `accent` (pitch accent), `cards`, `fields`, `template`, `search`, `backup`, `blobs`.
-- `tools/` is Python: the pitch-accent analyser and the laptop helper
-  (`npm run accent:helper`) that fills 読み, 型 and OJAD on new cards.
+- `tools/` is Python: the pitch-accent analyser. A Cloud Run service runs it to fill 読み, 型
+  and OJAD on new cards (decision 94); nothing runs on the laptop.
 - `design-system/` is the look. `app/style.css` applies it under older token names, and
   type sizes and spacing must come from `design-system/tokens.json` (tests refuse raw values).
 - `DECISIONS.md` says why the app is the way it is, by number. Read the entry when you

@@ -1300,3 +1300,16 @@ imported and stored; they simply have no field to render them.
      two finds nothing. Accepted: the first full check found 41 wrong clips to 6 wrong lines.
    * No analyser in reach: the clip is made without readings, as before. A number and its
      counter are left to the voice. Clips already made are not remade by this.
+94. **The laptop accent helper is gone; the cloud service is the only source.** 2026-12-31,
+   Zach: *"like there are two many moving parts of our app that I don't even know what is
+   going on anymore"*, then *"yes please"* to removing it if nothing needed it. Ends 56 and
+   the fallback in 91.
+   * **Checked first.** From 20 to 31 December the service answered all 19 of the app's
+     requests with no failure. Every one was the same size, so the same card: 黄金色, whose 型 the rules leave empty,
+     asked again at each start. So no new card was made in that time, and the helper had
+     nothing to do either; the service has yet to fill a real new card on its own.
+   * If the service can't be reached, the fields stay empty and fill the next time the app
+     opens. A card he just made says so.
+   * The dev server and the tailnet build have no service behind them and fill nothing.
+   * The Python stays, as `tools/accent_answers.py`: the service runs it. The scheduled task
+     is saved in `build/hashigo-accent-helper-task.xml`.

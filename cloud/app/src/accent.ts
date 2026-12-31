@@ -4,7 +4,7 @@
  * Zach, 2026-12-20: *"do you think we can let the cloud use my pc workflow...?"*,
  * then Cloud Run rather than a tunnel to his PC. The pipeline is Python, OpenJTalk
  * and two dictionaries (decision 56), so the Worker cannot run it; the service
- * (`tools/accent_service.py`, his laptop helper's own functions in a container)
+ * (`tools/accent_service.py`, the pipeline's own functions in a container)
  * can. A signed-in user who is not the owner asks `/accent/derive` and
  * `/accent/sentences`; this forwards to `ACCENT_URL` with `ACCENT_SECRET` and
  * hands back the service's answer unchanged, so the app stores it through the

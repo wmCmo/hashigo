@@ -12,7 +12,7 @@ import shutil
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOLS = os.path.dirname(HERE)
 ROOT = os.path.dirname(TOOLS)
-FILES = ["accent.py", "accent_crosscheck.py", "accent_derive.py", "accent_sentence.py", "accent_helper.py", "accent_service.py"]
+FILES = ["accent.py", "accent_crosscheck.py", "accent_derive.py", "accent_sentence.py", "accent_answers.py", "accent_service.py"]
 
 
 def main():

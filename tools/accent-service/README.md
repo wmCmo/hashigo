@@ -1,9 +1,9 @@
 # The accent service (decision 87)
 
-His laptop's accent helper in a container on Cloud Run, so friends' cards get 読み, 型 and
-OJAD. Same functions (`tools/accent_helper.py`), same pinned packages, and the UniDic
+The accent pipeline in a container on Cloud Run: every device's 読み, 型 and OJAD come from
+here (decision 94). Same functions (`tools/accent_answers.py`), same pinned packages, and the UniDic
 dictionary copied from `.venv-accent` (2.3.0+20201004). On 2026-12-20 it gave answers
-identical to the laptop helper for 8 words and 2 sentences, run locally as plain Python.
+identical to the laptop pipeline for 8 words and 2 sentences, run locally as plain Python.
 
 It answers only `/derive` and `/sentences`, and only with `X-Hashigo-Secret`; `/health`
 is open and says only the version. With `ACCENT_SECRET` unset it refuses everything.

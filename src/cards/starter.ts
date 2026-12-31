@@ -68,7 +68,7 @@ const KANJI_TEMPLATE_CONTENT = `<<Kanji>>
 🟦[Kakimashou](https://www.kakimashou.com/dictionary/character/<< Kanji >>)`;
 
 // His 単語 template, as it is: since decision 87 the accent service fills 読み, 型 and
-// OJAD for every user, as his laptop helper does for him.
+// OJAD for every user.
 const WORD_TEMPLATE_CONTENT = `<< #Reading>>
 << Reference >>
 << #かな主流 >>

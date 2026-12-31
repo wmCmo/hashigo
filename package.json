@@ -151,7 +151,6 @@
     "release": "vite-node scripts/release.ts --",
     "app:preview": "vite preview --config vite.app.config.ts",
     "phone": "node scripts/phone.mjs",
-    "accent:helper": ".venv-accent\\Scripts\\python tools/accent_helper.py",
     "app:check": "tsc -p app/tsconfig.json",
     "site:dev": "vite site --config site/vite.config.mjs --host 127.0.0.1 --port 5275",
     "spike:bootstrap": "node spike/make-bootstrap.mjs",

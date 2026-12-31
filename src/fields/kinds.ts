@@ -297,7 +297,7 @@ const ROLE_KINDS: Readonly<Record<FieldRole, FieldKindView>> = {
     derived: true,
     readsSource: true,
     whenEmpty:
-      "the laptop's accent helper writes it only for a word with kanji, and only when " +
+      "the accent service writes it only for a word with kanji, and only when " +
       "its two readings of the word agree",
   },
   ojad: {
@@ -329,7 +329,7 @@ export function fieldKind(field: KindedField): FieldKindView {
       derived: true,
       readsSource: true,
       whenEmpty:
-        "the laptop's accent helper leaves it empty when it is not sure of the word's " +
+        "the accent service leaves it empty when it is not sure of the word's " +
         "accent, rather than guess",
     };
   }
