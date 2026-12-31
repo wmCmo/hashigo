@@ -163,6 +163,11 @@ export const READING_OVERRIDES: ReadonlyMap<string, string> = new Map([
   ["私の側に", "私のそばに"],
   ["蒸す", "むす"],
   ["一組で", "ひとくみで"],
+  // The same check against Google's own voice, for the sentences that had only a Mochi clip.
+  ["一目で", "ひとめで"],
+  ["一目見", "ひと目見"],
+  ["疎行列", "ソ行列"],
+  ["に堪能", "にたんのう"],
 ]);
 
 export function applyReadingOverrides(sentence: string): string {

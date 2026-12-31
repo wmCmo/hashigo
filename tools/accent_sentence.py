@@ -164,11 +164,18 @@ def own_word(features):
     ordinary noun or katakana), 三人 (tagged ニン), 果実酒.
 
     黄金色 is こがねいろ, one dictionary entry that a following particle makes it split as
-    黄金+色 (おうごんしょく). Google's voice says こがねいろ on all three sentences that have it."""
+    黄金+色 (おうごんしょく). Google's voice says こがねいろ on all three sentences that have it.
+
+    日本人 is にほんじ↓ん whatever follows: OpenJTalk has both readings and picks by context
+    (日本人は にほんじん, 日本人の にっぽんじん). 十 before 平方 is じゅう, not じゅっ."""
     out = []
     for feature in features:
         previous = out[-1] if out else None
         word = feature["string"]
+        if word == "日本人":
+            feature = {**feature, "read": "ニホンジン", "pron": "ニホンジン", "acc": 4, "mora_size": 5}
+        if word.startswith("平方") and previous is not None and previous["pron"].endswith("ジュッ"):
+            out[-1] = {**previous, "read": previous["read"][:-1] + "ウ", "pron": previous["pron"][:-1] + "ー"}
         if previous is not None and feature.get("pos_group1") == "接尾":
             if word == "色" and previous["string"] == "黄金":
                 whole = dict(pyopenjtalk.run_frontend("黄金色")[0])

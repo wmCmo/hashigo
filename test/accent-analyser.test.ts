@@ -42,6 +42,21 @@ describe.skipIf(!existsSync(PYTHON))("the sentence analyser's own words and suff
     expect(fruit).toContain("しゅを");
   });
 
+  it("reads 日本人 as にほんじん and 十平方 as じゅうへいほう, whatever surrounds them", () => {
+    const [polite, are, ten, twenty, minutes] = marks([
+      "典型的な日本人の礼儀正しさ。",
+      "日本人です。",
+      "面積は１０平方メートルです。",
+      "広さは２０平方メートルです。",
+      "１０分待つ。",
+    ]);
+    expect(polite).toContain("にほんじ*んの");
+    expect(are).toContain("にほんじ*んです");
+    expect(ten).toContain("じゅ*ーへーほー");
+    expect(twenty).toContain("にじゅ*ーへーほー");
+    expect(minutes).toContain("じゅ*っぷん");
+  });
+
   it("reads 黄金色 as こがねいろ", () => {
     expect(marks(["稲穂が黄金色に輝いていた。"])[0]).toContain("こがねいろに");
   });

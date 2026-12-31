@@ -1258,7 +1258,10 @@ words, the reason, and the measurement that settled it.
     with their lines: 44 lines, 9 Google clips and 9 読み were wrong and are fixed. Phrase fixes
     live in `READING_OVERRIDES` (`src/accent/sentence.ts`), word-class ones in
     `tools/accent_sentence.py`. Not covered: accent positions, a reading both get wrong the same
-    way, 2,632 sentences whose only clip was a Mochi voice, and 430 with no clip.
+    way, and 430 sentences with no clip. The 2,632 with only a Mochi clip were then checked with
+    unsaved previews in Google's voice (*"yes please"*): 33 said a word wrong, 8 used another
+    real reading than the card and 7 sounded doubtful, so all 48 were made with the card's
+    readings before any device asked for them. 一目's 読み is ひとめ and 疎行列's そぎょうれつ.
 
 ## Ratified 2026-08-22 — small calls an agent had made without authority
 

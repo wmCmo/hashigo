@@ -377,6 +377,8 @@ describe("the reading overrides found by transcribing the audio (2026-12-31)", (
     expect(applyReadingOverrides("学校へ行っています。")).toBe("学校へ行っています。");
     expect(applyReadingOverrides("明日の予定は何ですか？")).toBe("明日の予定はなんですか？");
     expect(applyReadingOverrides("何も新しいことがない。")).toBe("何も新しいことがない。");
+    expect(applyReadingOverrides("一目でわかった。")).toBe("ひとめでわかった。");
+    expect(applyReadingOverrides("彼に一目置く。")).toBe("彼に一目置く。");
   });
 
   it("leaves the same kanji alone outside the phrase", () => {
