@@ -480,6 +480,14 @@ describe("a REDO on the Worker makes a new clip, with the card's reading", () =>
     const parsed = parse({ kind: "speech", text: "x", readings: [{ base: "a".repeat(41), alias: "b" }, "junk"], replaces: "nope" });
     expect(parsed).toMatchObject({ readings: [], replaces: null });
   });
+
+  it("keeps a whole sentence's readings and where each one sits (decision 93)", () => {
+    const readings = Array.from({ length: 12 }, (_, i) => ({ base: "語", alias: "ご", at: i }));
+    expect(parse({ kind: "speech", text: "x", readings })).toMatchObject({ readings });
+    expect(parse({ kind: "speech", text: "x", readings: [{ base: "語", alias: "ご", at: "3" }] })).toMatchObject({
+      readings: [{ base: "語", alias: "ご" }],
+    });
+  });
 });
 
 describe("deltas: small sends that survive closing the page", () => {

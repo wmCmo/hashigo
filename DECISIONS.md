@@ -1283,3 +1283,20 @@ decisions, and Zach took the remaining five as recommended:
 `orphanFieldValues` reports **235** (143 on templated cards + 92 on cards with no
 template; 137 carry real text), asserted in `test/transit.test.ts`. The values are
 imported and stored; they simply have no field to render them.
+93. **A new sentence clip is told how to read its kanji, by the card's OJAD line.** 2026-12-31,
+   Zach, after 入れる was read はいれる: *"how are you fixing them? hard coding everything?"*, then
+   *"yes please"* to sending the line's readings. Until now the voice got the plain sentence and
+   chose its own readings; 41 clips had been fixed one at a time.
+   * **How.** `readingsFromLine` (`src/accent/readings.ts`) fits the sentence's own kana to the
+     line and gives each kanji word what is left between them; the clip request carries them as
+     `readings`, each with its place in the sentence, and the voice gets `<sub alias>`. If the
+     card has no line yet (a new card's clip is made before its line), the app asks the analyser
+     for that one sentence first. Auto-fill, "try again", redo and offline filling all do this.
+   * **Whole words.** Google returns the very same audio when a word is given the reading it had
+     already chosen, but only for a whole word: 入 = い changed the sentence, 入れる = いれる did
+     not. With verbs kept whole, 474 of 500 sentences came back byte-identical, so their pitch is
+     untouched. Of the 26 that changed, 18 got another reading; the rest kept theirs.
+   * **The price.** If the line is wrong, the clip is now wrong the same way, and comparing the
+     two finds nothing. Accepted: the first full check found 41 wrong clips to 6 wrong lines.
+   * No analyser in reach: the clip is made without readings, as before. A number and its
+     counter are left to the voice. Clips already made are not remade by this.

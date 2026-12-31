@@ -1,5 +1,7 @@
 import { audioAddress } from "../src/render/audio.js";
-import type { MountedCard, Pronunciation } from "../src/review/index.js";
+import type { MountedCard, Pronunciation, SentenceVoice } from "../src/review/index.js";
+import { readingsFromLine, type SentenceReading } from "../src/accent/readings.js";
+import { lineOf } from "./accent-helper.js";
 import { ask } from "./worker-client.js";
 import { bareLayer, closeIfTop, closeTop, layerHost, layers, registerLayer } from "./layers.js";
 import { el } from "./dom.js";
@@ -174,6 +176,18 @@ export function offerMissingClip(
   clipButton.insertAdjacentElement("afterend", button);
 }
 
+/**
+ * The readings a new sentence clip carries, so the voice says what the OJAD line shows
+ * (decision 93). With no line and no analyser in reach the clip is made without them: a
+ * clip that may misread a word beats a silent card.
+ */
+async function sentenceReadings(sentence: SentenceVoice | null | undefined): Promise<readonly SentenceReading[]> {
+  if (sentence == null) return [];
+  if (sentence.readings.length > 0) return sentence.readings;
+  const line = await lineOf(sentence.ask);
+  return line === null ? [] : readingsFromLine(sentence.spoken, line);
+}
+
 async function requestClip(
   card: MountedCard<HTMLElement>,
   mount: MountedCard<HTMLElement>["result"]["media"][number],
@@ -196,6 +210,7 @@ async function requestClip(
   }
   button.textContent = "speaking…";
   try {
+    const readings = await sentenceReadings(word.sentence);
     const attempt = await askLaptop(
       {
         kind: "speech",
@@ -204,6 +219,7 @@ async function requestClip(
         voice: request.voice,
         options: request.options,
         ...(word.pronounce === null ? {} : { pronounce: word.pronounce }),
+        ...(readings.length === 0 ? {} : { readings }),
       },
       CLIP_TIMEOUT_MS,
     );
@@ -362,7 +378,8 @@ async function redoClip(
       voice: request.voice,
       options: request.options,
       force: true,
-      readings: info.readings,
+      // The line's readings sit at a place in the sentence and win; the word's own covers the rest.
+      readings: [...(await sentenceReadings(info.sentence)), ...info.readings],
       ...(info.pronounce === null ? {} : { pronounce: info.pronounce }),
       ...(info.hash === null ? {} : { replaces: info.hash }),
     },
@@ -539,8 +556,10 @@ export async function generateGap(gap: {
   readonly voice: string | null;
   readonly options: Readonly<Record<string, string>>;
   readonly pronounce?: Pronunciation;
+  readonly sentence?: SentenceVoice;
 }): Promise<{ text: string } | { audio: string; voice: string | null } | { failure: string }> {
   const speech = gap.kind === "speech";
+  const readings = await sentenceReadings(gap.sentence);
   const attempt = await askLaptop(
     {
       kind: gap.kind,
@@ -549,6 +568,7 @@ export async function generateGap(gap: {
       voice: gap.voice,
       options: gap.options,
       ...(gap.pronounce === undefined ? {} : { pronounce: gap.pronounce }),
+      ...(readings.length === 0 ? {} : { readings }),
     },
     speech ? CLIP_TIMEOUT_MS : TEXT_TIMEOUT_MS,
   );

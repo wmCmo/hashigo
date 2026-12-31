@@ -3,7 +3,7 @@ import type { BlobPayload } from "../src/blobs/url.js";
 import type { Backlink, FoundIn } from "../src/cards/index.js";
 import type { DeriveResult, FillItem, FillReport } from "../src/accent/fill.js";
 import type { AnnotatedLine } from "../src/accent/marks.js";
-import type { PreparedCard, Pronunciation } from "../src/review/index.js";
+import type { PreparedCard, Pronunciation, SentenceVoice } from "../src/review/index.js";
 import type { Glance } from "../src/dashboard/index.js";
 import type { SessionProgress } from "../src/session/index.js";
 import type { FieldOutput, FieldPrice, VoicePrice } from "./field-ops.js";
@@ -560,6 +560,7 @@ export interface RedoInfoMessage {
   readonly voice: string | null;
   readonly readings: readonly { readonly base: string; readonly alias: string }[];
   readonly pronounce: Pronunciation | null;
+  readonly sentence: SentenceVoice | null;
 }
 
 export interface PronunciationRequest {
@@ -574,6 +575,7 @@ export interface PronunciationMessage {
   readonly id: number;
   readonly waiting: boolean;
   readonly pronounce: Pronunciation | null;
+  readonly sentence: SentenceVoice | null;
 }
 
 export interface UpcomingCardsRequest {

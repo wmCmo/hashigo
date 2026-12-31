@@ -44,7 +44,7 @@ import {
 import { decodeFieldOptions, recordFoundIn } from "../src/cards/index.js";
 import { cardAudioResolver } from "../src/cards/index.js";
 import { directionForTrackKind } from "../src/cards/index.js";
-import { ACCENT_FIELD_TYPE, READING_FIELD, cardGaps, prepareCard, readingSwitch, wordPronunciation } from "../src/review/index.js";
+import { ACCENT_FIELD_TYPE, READING_FIELD, cardGaps, prepareCard, readingSwitch, sentenceVoice, wordPronunciation } from "../src/review/index.js";
 import {
   buildSession,
   modeCounts,
@@ -1700,7 +1700,8 @@ function redoInfo(request: RedoInfoRequest): void {
   const readings = base !== "" && alias !== "" && base !== alias ? [{ base, alias }] : [];
   const word = wordPronunciation(db, request.cardId, request.request.text);
   const pronounce = word !== null && word.waiting === false ? (word.pronounce ?? null) : null;
-  post({ kind: "redoInfo", id: request.id, hash: present, voice, readings, pronounce });
+  const sentence = word === null ? sentenceVoice(db, request.cardId, request.request.text) : null;
+  post({ kind: "redoInfo", id: request.id, hash: present, voice, readings, pronounce, sentence });
 }
 
 function pronunciationFor(request: PronunciationRequest): void {
@@ -1711,6 +1712,7 @@ function pronunciationFor(request: PronunciationRequest): void {
     id: request.id,
     waiting: word?.waiting === true,
     pronounce: word !== null && word.waiting === false ? (word.pronounce ?? null) : null,
+    sentence: word === null ? sentenceVoice(db, request.cardId, request.text) : null,
   });
 }
 

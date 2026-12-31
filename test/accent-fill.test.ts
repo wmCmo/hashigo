@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { sentenceVoice } from "../src/review/index.js";
 import { applyAccentFill, planAccentFill, type DeriveResult, type DerivedLine } from "../src/accent/fill.js";
 import { loadCard } from "../src/cards/index.js";
 import { MEMORY, openDatabase, type Db } from "../src/db/index.js";
@@ -163,6 +164,26 @@ describe("a card whose example sentence is not on this device", () => {
     const plan = planAccentFill(db);
     expect(plan[0]?.sentencePending).toBe(false);
     expect(plan[0]?.ojad?.sentence).toContain("安値を更新した");
+    db.close();
+  });
+
+  it("tells a new clip of the sentence what its line reads, or what to ask when there is no line (decision 93)", () => {
+    const db = withSentence();
+    const text = "箱に入れると安値を更新した。";
+    expect(sentenceVoice(db, "made", text)).toBe(null);
+    fileSentence(db, text);
+    expect(sentenceVoice(db, "made", text)).toEqual({ spoken: text, readings: [], ask: text });
+    db.prepare(
+      "INSERT INTO card_field_values (card_id, field_id, value) VALUES ('made', 'ojad', 'はこに|いれると|やす*ねを|こーしんした')",
+    ).run();
+    expect(sentenceVoice(db, "made", text)?.readings).toEqual([
+      { base: "箱", alias: "はこ", at: 0 },
+      { base: "入れる", alias: "いれる", at: 2 },
+      { base: "安値", alias: "やすね", at: 6 },
+      { base: "更新", alias: "こーしん", at: 9 },
+    ]);
+    // Another field's text on the same card is not the sentence the line reads.
+    expect(sentenceVoice(db, "made", "安値で買う。")).toBe(null);
     db.close();
   });
 

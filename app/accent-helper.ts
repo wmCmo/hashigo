@@ -39,6 +39,21 @@ async function post<T>(base: string, path: string, body: unknown): Promise<T> {
   return (await response.json()) as T;
 }
 
+/** One sentence's OJAD line, for a clip made before the card's own line is filled; null if nobody answers. */
+export async function lineOf(sentence: string): Promise<string | null> {
+  for (const source of await accentSources()) {
+    try {
+      const { lines } = await post<{ lines: AnnotatedLine[] }>(source === "service" ? SERVICE : HELPER, "/sentences", {
+        texts: [sentence],
+      });
+      return lines[0]?.marks ?? null;
+    } catch {
+      // the next source, or none
+    }
+  }
+  return null;
+}
+
 let running: Promise<unknown> = Promise.resolve();
 
 const SENTENCES_PER_RUN = 25;

@@ -3,12 +3,17 @@ import { playableAudioHash, resolveAudioHash } from "../cards/audio.js";
 import type { BlobStore } from "../blobs/store.js";
 import { resolveDescriptorText } from "../generate/store.js";
 import type { SqliteHandle } from "../db/browser.js";
+import type { Db } from "../db/index.js";
 import { memoryDocument, renderSides } from "../render/index.js";
 import type { BlobKind } from "../schema/index.js";
 import { prepareCard } from "./mount.js";
 import { ACCENT_FIELD_TYPE } from "./mode.js";
 import { yomiOf } from "../fields/yomi.js";
 import { accentOfLabel, isKana } from "../accent/speech.js";
+import { sentenceFor } from "../accent/marks.js";
+import { readingsFromLine, type SentenceReading } from "../accent/readings.js";
+import { applyReadingOverrides, cleanSentence } from "../accent/sentence.js";
+import { speakableText } from "../text/index.js";
 
 export interface CardGap {
   readonly kind: BlobKind;
@@ -17,6 +22,29 @@ export interface CardGap {
   readonly voice: string | null;
   readonly options: Readonly<Record<string, string>>;
   readonly pronounce?: Pronunciation;
+  readonly sentence?: SentenceVoice;
+}
+
+/** What a new clip of the card's example sentence is told about its kanji (decision 93). */
+export interface SentenceVoice {
+  /** The sentence as it is spoken; `readings` count from its start. */
+  readonly spoken: string;
+  /** From the card's OJAD line. Empty: no line yet, so ask the analyser for `ask`'s. */
+  readonly readings: readonly SentenceReading[];
+  readonly ask: string;
+}
+
+export function sentenceVoice(db: SqliteHandle, cardId: string, text: string): SentenceVoice | null {
+  const spoken = speakableText(text);
+  if (!/\p{Script=Han}/u.test(spoken)) return null;
+  const found = sentenceFor(db as unknown as Db, cardId);
+  if (found.status !== "ok") return null;
+  const clean = cleanSentence(spoken);
+  if (clean === null || applyReadingOverrides(clean) !== found.row.sentence) return null;
+  const line = db
+    .prepare("SELECT value FROM card_field_values WHERE card_id = ? AND field_id = ?")
+    .get(cardId, found.row.fieldId) as { value: string } | undefined;
+  return { spoken, readings: readingsFromLine(spoken, line?.value ?? ""), ask: found.row.sentence };
 }
 
 export interface Pronunciation {
@@ -88,6 +116,7 @@ export function cardGaps(
     if (present) continue;
     const word = request.kind === "speech" ? wordPronunciation(db, cardId, String(request.text)) : null;
     if (word?.waiting === true) continue;
+    const sentence = request.kind === "speech" && word === null ? sentenceVoice(db, cardId, String(request.text)) : null;
     gaps.push({
       kind: request.kind,
       text: request.text,
@@ -95,6 +124,7 @@ export function cardGaps(
       voice: request.voice,
       options: request.options,
       ...(word?.waiting === false && word.pronounce !== undefined ? { pronounce: word.pronounce } : {}),
+      ...(sentence === null ? {} : { sentence }),
     });
   }
   return gaps;

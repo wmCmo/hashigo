@@ -1,6 +1,6 @@
 import { generationIdentity, generationKey } from "../../../src/blobs/generation.js";
 import { sha256Hex } from "../../../src/blobs/sha256.js";
-import { isKana, splitMoras, synthesise, type SpeechRequest } from "../../../src/accent/speech.js";
+import { isKana, splitMoras, synthesise, type Reading, type SpeechRequest } from "../../../src/accent/speech.js";
 import { cleanGenerated, generateText, isEmojiPrompt, sentenceProblem, type AnthropicEffort } from "../../../src/generate/llm.js";
 import { fillVoiceFor } from "../../../src/generate/speech.js";
 import { catalogueVoice, sampleLine, synthesisVoice } from "../../../src/generate/voices.js";
@@ -58,7 +58,7 @@ interface Descriptor {
   readonly options: Readonly<Record<string, string>>;
   readonly preview: boolean;
   readonly force: boolean;
-  readonly readings: readonly { readonly base: string; readonly alias: string }[];
+  readonly readings: readonly Reading[];
   readonly pronounce: SpeechRequest | null;
   readonly replaces: string | null;
 }
@@ -133,19 +133,26 @@ function parsePronounce(raw: unknown): SpeechRequest | null {
   return { reading: kana, accent };
 }
 
-function parseReadings(raw: unknown): { base: string; alias: string }[] {
+// A sentence sends one reading per kanji word (decision 93); the longest so far sends 10.
+const MAX_READINGS = 60;
+
+function parseReadings(raw: unknown): Reading[] {
   if (!Array.isArray(raw)) return [];
   return raw
     .filter(
-      (entry): entry is { base: string; alias: string } =>
+      (entry): entry is { base: string; alias: string; at?: unknown } =>
         entry !== null &&
         typeof entry === "object" &&
         typeof (entry as { base?: unknown }).base === "string" &&
         typeof (entry as { alias?: unknown }).alias === "string",
     )
-    .map((entry) => ({ base: entry.base.trim(), alias: entry.alias.trim() }))
+    .map((entry) => ({
+      base: entry.base.trim(),
+      alias: entry.alias.trim(),
+      ...(Number.isInteger(entry.at) && (entry.at as number) >= 0 ? { at: entry.at as number } : {}),
+    }))
     .filter((entry) => entry.base !== "" && entry.alias !== "" && entry.base.length <= 40 && entry.alias.length <= 80)
-    .slice(0, 5);
+    .slice(0, MAX_READINGS);
 }
 
 function keyFor(descriptor: Descriptor, voice: string | null): string {

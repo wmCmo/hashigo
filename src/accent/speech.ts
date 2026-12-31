@@ -76,6 +76,8 @@ function escapeXml(text: string): string {
 export interface Reading {
   readonly base: string;
   readonly alias: string;
+  /** Where in the spoken text it applies. Absent: everywhere the base is found. */
+  readonly at?: number;
 }
 
 export function pausedSsml(text: string, readings: readonly Reading[] = []): string | null {
@@ -85,12 +87,16 @@ export function pausedSsml(text: string, readings: readonly Reading[] = []): str
   const characters = [...text];
   let out = "";
   let broke = false;
-  for (let i = 0; i < characters.length; i += 1) {
+  let offset = 0;
+  for (let i = 0; i < characters.length; offset += (characters[i] as string).length, i += 1) {
     const ahead = characters.slice(i).join("");
-    const reading = usable.find((entry) => ahead.startsWith(entry.base));
+    const here = usable.filter((entry) => ahead.startsWith(entry.base));
+    const reading = here.find((entry) => entry.at === offset) ?? here.find((entry) => entry.at === undefined);
     if (reading !== undefined) {
       out += `<sub alias="${escapeXml(reading.alias)}">${escapeXml(reading.base)}</sub>`;
-      i += [...reading.base].length - 1;
+      const last = [...reading.base].length - 1;
+      for (let step = 0; step < last; step += 1) offset += (characters[i + step] as string).length;
+      i += last;
       broke = true;
       continue;
     }

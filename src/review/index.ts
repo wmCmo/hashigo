@@ -11,7 +11,7 @@ export {
 } from "./mount.js";
 
 export { fillTextSlots, textSlots, type TextSlot } from "./text.js";
-export { cardGaps, wordPronunciation, FILLABLE_KINDS, type CardGap, type Pronunciation } from "./gaps.js";
+export { cardGaps, sentenceVoice, wordPronunciation, FILLABLE_KINDS, type CardGap, type Pronunciation, type SentenceVoice } from "./gaps.js";
 
 export {
   ACCENT_FIELD_TYPE,
