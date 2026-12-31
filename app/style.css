@@ -5763,3 +5763,58 @@ select.edit-input {
 .account-row .account-legal a {
   color: inherit;
 }
+
+/* ── THE DECK, IN THE EDITOR'S HEADER (decision 97) ──
+   The deck's name is the button that moves the card. 44px, the close button's height
+   beside it. A long path shortens its parents first: the deck's own name is the part
+   that tells two decks apart. */
+.edit-title {
+  align-items: center;
+  display: flex;
+  flex: 1 1 0;
+  gap: var(--space-2);
+  min-width: 0;
+  white-space: nowrap;
+}
+.deck-pick {
+  align-items: center;
+  display: inline-flex;
+  min-height: 44px;
+  min-width: 0;
+}
+.deck-pick-parents,
+.deck-pick-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.deck-pick-parents {
+  flex: 0 1000 auto;
+}
+.deck-pick-name {
+  /* Never shrunk beside its parents: a fraction of a pixel was enough to cut it with "…".
+     Only a name too long for the whole pill is, short of the chevron. */
+  flex: none;
+  max-width: calc(100% - var(--space-2) - 1.25em);
+}
+.deck-pick > .ic {
+  flex: none;
+  margin-left: var(--space-2);
+}
+.deck-picker .palette-panel:focus {
+  outline: none;
+}
+.deck-picker .palette-list {
+  padding-bottom: var(--space-2);
+}
+.deck-picker .palette-name {
+  overflow-wrap: anywhere;
+}
+.deck-picker .palette-name > .ic {
+  margin-left: var(--space-2);
+}
+.deck-picker-head {
+  color: var(--muted);
+  font-size: var(--fs-caption);
+  padding: var(--space-3) var(--space-5) var(--space-1);
+}

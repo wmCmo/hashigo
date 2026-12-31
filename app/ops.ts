@@ -100,7 +100,7 @@ undoButton.addEventListener("click", () => void runUndo());
 export async function runCardOp(
   op: CardOp,
   cardId: string,
-  extra: { readonly templateId?: string | null } = {},
+  extra: { readonly templateId?: string | null; readonly deckId?: string } = {},
 ): Promise<void> {
   try {
     const reply = await ask<"cardOp">({ kind: "cardOp", op, cardId, ...extra });
@@ -115,6 +115,7 @@ export async function runCardOp(
             op: undo.op,
             cardId: undo.cardId,
             ...("templateId" in undo ? { templateId: undo.templateId } : {}),
+            ...(undo.deckId === undefined ? {} : { deckId: undo.deckId }),
           });
           await refreshAfterOp();
         },
@@ -130,7 +131,8 @@ export async function runCardOp(
 export async function refreshAfterOp(): Promise<void> {
   await loadDecks(true);
   await shell().repaintReviewFlags();
-  for (const layer of layers) {
+  for (const layer of [...layers]) {
+    await layer.refresh?.();
     if (!layer.ops) continue;
     const state = await ask<"preview">({ kind: "preview", cardId: layer.cardId });
     layer.pinned = state.pinned;

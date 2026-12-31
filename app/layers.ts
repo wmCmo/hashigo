@@ -10,6 +10,8 @@ export interface Layer {
   pinned: boolean;
   archived: boolean;
   onClose?: () => void;
+  /** Repaint what a card or deck change, an undo or a sync may have made stale. */
+  refresh?: () => Promise<void>;
 }
 
 export const layerHost = el("layers");

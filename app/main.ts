@@ -25,6 +25,7 @@ import {
   holdUndo,
   templateRow,
 } from "./ops.js";
+import { deckButton } from "./deck-picker.js";
 import { newCardFrom, setReviewCard } from "./found-in.js";
 import { fillAccents } from "./accent-fill.js";
 import { watchForUpdates } from "./update-check.js";
@@ -1499,7 +1500,9 @@ function openEditorFor(
   const head = document.createElement("div");
   head.className = "layer-head";
   const title = document.createElement("span");
-  title.textContent = `edit · ${card.loaded.deckPath}`;
+  title.className = "edit-title";
+  const deck = deckButton(card);
+  title.append("edit ·", deck.button);
   const close = document.createElement("button");
   close.type = "button";
   close.className = "layer-close";
@@ -1643,7 +1646,12 @@ function openEditorFor(
           () => {
             if (area.value !== saved) save(area.value);
           },
-          { deckId: card.loaded.deckId, templateId: card.loaded.templateId },
+          {
+            get deckId() {
+              return deck.deckId();
+            },
+            templateId: card.loaded.templateId,
+          },
         );
       }
       liveValues.set(field.id, area);
@@ -1707,6 +1715,7 @@ function openEditorFor(
     ops: false,
     pinned: false,
     archived: false,
+    refresh: deck.refresh,
     onClose: () => {
       flushFields();
       void autoFill(card.cardId, { force: true })

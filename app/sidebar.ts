@@ -57,6 +57,7 @@ function writeExpanded(open: ReadonlySet<string>): void {
 }
 
 export let deckIndex: readonly DeckBrief[] = [];
+export let recentDecks: readonly string[] = [];
 export let templateChoices: readonly TemplateBrief[] = [];
 let decksLoaded = false;
 let decksLoading: Promise<void> | null = null;
@@ -69,6 +70,7 @@ export async function loadDecks(force = false): Promise<void> {
     const reply = await ask<"decks">({ kind: "decks" });
     deckIndex = reply.decks;
     templateChoices = reply.templates;
+    recentDecks = reply.recentDeckIds;
     paintTree(reply.cards);
     fillNewCardChoices(reply.decks);
     decksLoaded = true;

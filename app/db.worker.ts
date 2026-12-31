@@ -38,6 +38,7 @@ import {
   createTemplate,
   DuplicateCardError,
   foundInOf,
+  moveCard,
   newCardId,
   reconcileCardLinks,
 } from "../src/cards/index.js";
@@ -83,7 +84,7 @@ import {
 import { isCatalogueVoice } from "../src/generate/voices.js";
 import { retireBlob, unretireBlob } from "../src/blobs/retire.js";
 import { audioHashCandidates, playableAudioHash } from "../src/cards/audio.js";
-import { suggestCards, type SuggestRow } from "./recent.js";
+import { recentDeckIds, suggestCards, type SuggestRow } from "./recent.js";
 import { GIST_FIELDS, gistOf } from "./gist.js";
 import { audioIsStale } from "./seed-freshness.js";
 import {
@@ -906,6 +907,13 @@ function cardOp(request: CardOpRequest): void {
       undo = { op: "setTemplate", cardId: card.id, templateId: card.template_id };
       break;
     }
+    case "setDeck": {
+      if (request.deckId === undefined) throw new Error("setDeck needs a deckId");
+      const move = moveCard(db, card.id, request.deckId);
+      describe = move.moved ? `moved ${name} to ${move.toPath}` : `${name} is already in ${move.toPath}`;
+      undo = move.moved ? { op: "setDeck", cardId: card.id, deckId: move.fromDeckId } : null;
+      break;
+    }
     case "delete":
       {
         const reviews = Number(
@@ -1165,6 +1173,7 @@ function decks(request: DecksRequest): void {
       .map((row) => ({ ...row, archived: row.archived === 1 }))
       .sort((a, b) => compareDeckPaths(a.path, b.path)),
     cards: Number((db.prepare("SELECT count(*) AS n FROM cards").get() as { n: number }).n),
+    recentDeckIds: recentDeckIds(db, 8),
     templates: db
       .prepare(
         `SELECT t.id AS id, t.name AS name,

@@ -63,11 +63,13 @@ export type CardOp =
   | "unpin"
   | "delete"
   | "duplicate"
-  | "setTemplate";
+  | "setTemplate"
+  | "setDeck";
 
 export interface CardOpRequest {
   readonly kind: "cardOp";
   readonly templateId?: string | null;
+  readonly deckId?: string;
   readonly id: number;
   readonly op: CardOp;
   readonly cardId: string;
@@ -83,6 +85,7 @@ export interface CardOpMessage {
     readonly op: CardOp;
     readonly cardId: string;
     readonly templateId?: string | null;
+    readonly deckId?: string;
   } | null;
   readonly describe: string;
   readonly advanced: boolean;
@@ -197,6 +200,8 @@ export interface DecksMessage {
   readonly id: number;
   readonly decks: readonly DeckBrief[];
   readonly cards: number;
+  /** Decks worked in last, newest first, for the deck picker. */
+  readonly recentDeckIds: readonly string[];
   readonly templates: readonly TemplateBrief[];
 }
 

@@ -69,3 +69,15 @@ export function suggestCards(db: ScopedDb, options: SuggestOptions): SuggestRow[
 
   return out;
 }
+
+/** The decks whose cards were made, edited or moved last, newest first. */
+export function recentDeckIds(db: ScopedDb, limit: number): string[] {
+  const rows = db
+    .prepare(
+      `SELECT c.deck_id AS id FROM cards c JOIN decks d ON d.id = c.deck_id
+        WHERE d.archived = 0
+        GROUP BY c.deck_id ORDER BY max(c.updated_at) DESC, c.deck_id LIMIT ?`,
+    )
+    .all(limit) as { id: string }[];
+  return rows.map((row) => row.id);
+}

@@ -1335,3 +1335,15 @@ imported and stored; they simply have no field to render them.
    * **One "remembered".** Every percentage on the page leaves out a new card's first press. "done
      today" and the last-30 and all-time tiles used to count it. The full report still does.
    * **Skipped, with Zach:** the interval chart, exact dates, the cumulative chart, a deck filter.
+97. **A card's deck is changed from the editor's header.** 2026-12-31, Zach, with a screenshot of
+   "edit · 日本語/単語": *"i should be able to edit the deck from up top right there"*. The deck's
+   name there is a button. It opens a searchable list: the four decks worked in last, then all.
+   * **Saves at once**, like the template and every field in that editor: there is no save
+     button to wait for. Undo puts the card back.
+   * **Only the deck and the card's clock change** (`moveCard`), and 76 already carries that to
+     the other devices. Reviews, schedule, tags, template and values stay.
+   * **Its directions stay too.** A card is given its tracks when it is made, so one moved from
+     数字 (one way) to 単語 (both ways) doesn't gain a reverse, and the other way round it keeps it.
+   * Archived decks aren't offered. On a phone the search box waits for a tap, because the
+     keyboard would cover half the list.
+   * The backup file still carries no move of a card that came from Mochi; sync does.

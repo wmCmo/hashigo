@@ -18,6 +18,7 @@ export {
   type ExistingCard,
   type NewCard,
 } from "./create.js";
+export { moveCard, type MovedCard } from "./move.js";
 export { reconcileCardLinks, type ReconcileReport } from "./link-index.js";
 export {
   ensureSourceField,
