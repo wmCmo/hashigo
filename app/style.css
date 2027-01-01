@@ -1977,6 +1977,23 @@ ruby:not([data-state="pending"]):not([data-ruby-align="segmented"]) rt:empty::af
   width: calc(100% - 24px);
 }
 
+/* A layer arrives in 150ms (decision 97). `is-entering` is set in `app/layers.ts`, and
+   not on a layer that replaces one just closed: the dim would blink. The rise is the
+   `translate` property because `.layer-panel` already centres itself with `transform`.
+   Closing stays instant. */
+.layer.is-entering > .layer-backdrop {
+  animation: dim-in 0.15s ease-out;
+}
+.layer.is-entering > :not(.layer-backdrop) {
+  animation: rise-in 0.15s ease-out;
+}
+@keyframes dim-in {
+  from { opacity: 0; }
+}
+@keyframes rise-in {
+  from { opacity: 0; translate: 0 8px; }
+}
+
 .layer-head {
   align-items: center;
   border-bottom: 1px solid var(--line);
@@ -2198,14 +2215,21 @@ body.sidebar-open .sidebar {
    preview opened from a search result covers the thing that opened it. */
 .sidebar-scrim {
   background: rgb(0 0 0 / 45%);
-  display: none;
   inset: 0;
+  opacity: 0;
+  /* Off the moment it starts to fade, so a tap right after closing reaches the card. */
+  pointer-events: none;
   position: fixed;
+  /* The drawer's own 0.18s, so the two arrive and leave together (decision 97). */
+  transition: opacity 0.18s ease-out, visibility 0.18s;
+  visibility: hidden;
   z-index: 14;
 }
 
 body.sidebar-open .sidebar-scrim {
-  display: block;
+  opacity: 1;
+  pointer-events: auto;
+  visibility: visible;
 }
 
 /* The rail's lockup. DISPLAY: NONE IS THE DEFAULT and the media query at the
@@ -2852,6 +2876,9 @@ body[data-view="review"] .review main {
 /* ── the status strip and the confirm dialog ── */
 
 .say {
+  /* Replays each time `hidden` comes off; a new message in a pill already showing
+     just changes its words. */
+  animation: rise-in 0.15s ease-out;
   background: var(--sunk);
   border: 1px solid var(--line-soft);
   bottom: calc(var(--footer-h, 150px) + 12px);
@@ -5399,10 +5426,14 @@ input[data-answer="incorrect"] {
   .hashigo-generator.hashigo-translate[data-state="pending"]:empty,
   .hashigo-generator.hashigo-ai[data-state="generating"],
   .hashigo-generator.hashigo-translate[data-state="generating"],
-  .hashigo-cloze[data-state="revealed"] .hashigo-cloze-answer { animation: none; }
+  .hashigo-cloze[data-state="revealed"] .hashigo-cloze-answer,
+  .layer.is-entering > .layer-backdrop,
+  .layer.is-entering > :not(.layer-backdrop),
+  .say { animation: none; }
   /* "All of the above stops under prefers-reduced-motion": the drawer slide, the
      disc press and the day's bar were still moving (audit, 2026-11-14). */
   .sidebar,
+  .sidebar-scrim,
   .replay,
   .progressbar i { transition: none; }
   .replay:active { transform: none; }

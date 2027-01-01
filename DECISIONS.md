@@ -1347,3 +1347,11 @@ imported and stored; they simply have no field to render them.
    * Archived decks aren't offered. On a phone the search box waits for a tap, because the
      keyboard would cover half the list.
    * The backup file still carries no move of a card that came from Mochi; sync does.
+97. **Sheets and toasts fade in; the review loop does not.** 2027-01-01, Zach asked what motion
+   could polish and said *"sounds good"* to two fades: sheets, menus, previews and the
+   sidebar's dimming, then the toast. They used to appear in a single frame.
+   * 150ms in, closing instant. The sidebar's dimming takes the drawer's 180ms both ways.
+   * **Not on reveal or grading:** the next card shows 65-90 ms after a grade (laptop), and a
+     300 ms animation on every card would be the slowest part of the loop. A fade on the next
+     card, 100 ms or less, was offered as optional and is not built.
+   * A sheet opened within 300 ms of another closing does not fade, or the dim would blink.

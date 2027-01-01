@@ -64,6 +64,7 @@ The review screen, top to bottom: `MenuButton` top-left and `Counter` top-right 
 
 - The rail slides 280ms `cubic-bezier(.2,.7,.2,1)` when the card changes.
 - A cloze fades 200ms on reveal. The disc presses to 92% on touch. Playing shows three bars in the disc.
+- A sheet, a menu and a toast fade in and rise 8px over 150ms, and the sidebar's dimming fades with its 180ms slide. A sheet closes at once. One that replaces another does not fade.
 - Nothing moves on its own, and **audio never starts on its own**: a clip plays when the disc is pressed or a reveal plays it. All of the above stops under `prefers-reduced-motion`.
 
 ## States and focus
