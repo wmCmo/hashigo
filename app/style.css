@@ -3676,7 +3676,7 @@ input[data-answer="incorrect"] {
    `user-select: none`, stops a HOLD turning into a text selection or a
    long-press menu over the chart, which is the gesture he named. */
 .glance-col {
-  align-items: flex-end;
+  align-items: center;
   -webkit-appearance: none;
   appearance: none;
   background: none;
@@ -3709,10 +3709,15 @@ input[data-answer="incorrect"] {
   background: var(--sunk);
 }
 
+/* Narrower than its column, so a chart reads as separate bars: at full width the gap
+   was 3px and "12 weeks" on a laptop looked like one solid block (Zach, 2027-01-02).
+   Only the bar narrows. The column stays the press target and the picked ground. */
 .glance-bar {
   background: var(--accent);
+  border-radius: 3px 3px 0 0;
   display: block;
-  width: 100%;
+  max-width: 24px;
+  width: 60%;
 }
 
 /* Retention as the bar's TONE rather than a second bar: two bars per day on a
@@ -3763,10 +3768,12 @@ input[data-answer="incorrect"] {
   color: var(--muted);
   bottom: 0;
   font-size: var(--fs-label);
+  left: 0;
   line-height: 1.2;
   overflow: hidden;
   position: absolute;
   right: 0;
+  text-align: center; /* under the bar, which is centred in the column */
   white-space: nowrap;
 }
 

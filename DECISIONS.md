@@ -1335,6 +1335,8 @@ imported and stored; they simply have no field to render them.
    * **One "remembered".** Every percentage on the page leaves out a new card's first press. "done
      today" and the last-30 and all-time tiles used to count it. The full report still does.
    * **Skipped, with Zach:** the interval chart, exact dates, the cumulative chart, a deck filter.
+   * **Bars are 60% of their column, 24px at most.** 2027-01-02, Zach asked if they were too thick.
+     They were 3px apart, so 12 weeks on a laptop read as one block. The press target stays full width.
 97. **A card's deck is changed from the editor's header.** 2026-12-31, Zach, with a screenshot of
    "edit · 日本語/単語": *"i should be able to edit the deck from up top right there"*. The deck's
    name there is a button. It opens a searchable list: the four decks worked in last, then all.
