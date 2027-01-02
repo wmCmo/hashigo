@@ -3557,6 +3557,40 @@ input[data-answer="incorrect"] {
   font-style: normal;
 }
 
+/* ── two columns on a laptop ── (Zach, 2027-01-02)
+   Reviews and active time share the first row. The long deck list runs down the right,
+   beside the other charts, and the last row takes its extra height so no chart is
+   stretched apart. Below this width the grid is a plain block, in the phone's order. */
+@media (min-width: 1024px) {
+  .layer-glance .layer-panel {
+    max-width: min(1080px, 94vw);
+  }
+
+  .glance-tiles {
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  }
+
+  .glance-tile:last-child:nth-child(odd) {
+    grid-column: auto;
+  }
+
+  .glance-grid {
+    column-gap: var(--space-6);
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: repeat(5, auto) 1fr;
+  }
+
+  .glance-section {
+    min-width: 0;
+  }
+
+  .glance-section.is-decks {
+    grid-column: 2;
+    grid-row: 2 / span 5;
+  }
+}
+
 /* ── how far back, and the total against the period before ── */
 .glance-ranges {
   display: flex;
@@ -3716,8 +3750,8 @@ input[data-answer="incorrect"] {
   background: var(--accent);
   border-radius: 3px 3px 0 0;
   display: block;
-  max-width: 24px;
-  width: 60%;
+  max-width: 36px;
+  width: 70%;
 }
 
 /* Retention as the bar's TONE rather than a second bar: two bars per day on a
@@ -5034,7 +5068,7 @@ input[data-answer="incorrect"] {
    lines above them. They were sidebar rows dropped into a layer: unfilled text
    indented 24px from everything else. */
 .settings-state > .gcard-op,
-.layer-glance .layer-body > .gcard-op {
+.glance-section > .gcard-op {
   margin-top: var(--space-3);
 }
 .settings-state > .settings-offline {

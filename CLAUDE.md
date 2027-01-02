@@ -32,7 +32,8 @@ git push origin HEAD:main; git push origin vX.Y.Z
 npm run app:build:cloud       # then in cloud/app/: npx wrangler@4 deploy
 ```
 
-Commit, push and deploy finished work without asking. Confirm a deploy by reading the live
+Commit, push and deploy finished work without asking, except a UI change: send Zach
+screenshots before the commit, and commit and deploy on his OK (decision 98). Confirm a deploy by reading the live
 version. A running app picks up a deploy by itself and never reloads under a card.
 
 ## Facts the code can't tell you

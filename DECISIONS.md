@@ -1335,7 +1335,11 @@ imported and stored; they simply have no field to render them.
    * **One "remembered".** Every percentage on the page leaves out a new card's first press. "done
      today" and the last-30 and all-time tiles used to count it. The full report still does.
    * **Skipped, with Zach:** the interval chart, exact dates, the cumulative chart, a deck filter.
-   * **Bars are 60% of their column, 24px at most.** 2027-01-02, Zach asked if they were too thick.
+   * **Bars are 70% of their column, 36px at most.** 2027-01-02, Zach asked if they were too thick,
+     then twice if the gap was too wide. 60% left gaps 80% as wide as the bars.
+   * **Two columns from 1024px wide.** 2027-01-02, Zach: *"on laptop, you can even do 2 colums"*.
+     The panel grows from 680 to 1080px. Reviews sits beside active time, and the long deck list
+     runs down the right of the other charts. Phones keep one column in the same order.
      They were 3px apart, so 12 weeks on a laptop read as one block. The press target stays full width.
 97. **A card's deck is changed from the editor's header.** 2026-12-31, Zach, with a screenshot of
    "edit · 日本語/単語": *"i should be able to edit the deck from up top right there"*. The deck's
@@ -1357,3 +1361,8 @@ imported and stored; they simply have no field to render them.
      300 ms animation on every card would be the slowest part of the loop. A fade on the next
      card, 100 ms or less, was offered as optional and is not built.
    * A sheet opened within 300 ms of another closing does not fade, or the dim would blink.
+98. **A UI change is shown to Zach before it is committed.** 2027-01-02, amends 72. His words: *"if it's
+   related to ui changed, then before deploying, you send me screenshot"*, then *"or rather, before a commit"*.
+   * Screenshots from the local dev server, phone and laptop width, then wait for his OK before
+     committing. Waiting is how the agent read it; he asked for the screenshot.
+   * Everything else still commits and deploys without asking (72).

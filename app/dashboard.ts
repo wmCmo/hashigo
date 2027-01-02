@@ -117,10 +117,9 @@ export async function openDashboard(): Promise<void> {
 
   body.appendChild(glanceHead("reviews a day, last 12 months"));
   body.appendChild(glanceHeat(g.days, g.today.date));
-  body.appendChild(glanceHistory(g));
+  const { ranges, reviews, active, fresh } = glanceHistory(g);
   // Filled in after: playing the queue forward takes a moment, the rest must not wait.
   const priority = glanceLegendPlain("優先 · counting…");
-  body.appendChild(priority);
   void ask<"priorityOutlook">({ kind: "priorityOutlook" }).then(
     (answer) => {
       priority.textContent = answer.line;
@@ -129,8 +128,8 @@ export async function openDashboard(): Promise<void> {
     () => priority.remove(),
   );
 
-  body.appendChild(glanceHead("scheduled, next 14 days"));
-  body.appendChild(
+  const scheduled = glanceSection(
+    glanceHead("scheduled, next 14 days"),
     glanceBars(
       g.forecast.map((day) => ({
         label: day.date.slice(5),
@@ -141,8 +140,8 @@ export async function openDashboard(): Promise<void> {
     ),
   );
 
-  body.appendChild(glanceHead("tracks learned, last 12 months"));
-  body.appendChild(
+  const learned = glanceSection(
+    glanceHead("tracks learned, last 12 months"),
     glanceBars(
       g.learnedByMonth.map((month) => ({
         label: month.month.slice(5),
@@ -155,11 +154,11 @@ export async function openDashboard(): Promise<void> {
     ),
   );
 
-  body.appendChild(glanceHead("learned by deck"));
-  body.appendChild(glanceDecks(g.decks));
+  const decks = glanceSection(glanceHead("learned by deck"), glanceDecks(g.decks));
+  decks.classList.add("is-decks");
 
-  body.appendChild(glanceHead("windows"));
-  body.appendChild(
+  const windows = glanceSection(
+    glanceHead("windows"),
     glanceTiles([
       [
         "last 30 days",
@@ -188,7 +187,27 @@ export async function openDashboard(): Promise<void> {
   full.className = "gcard-op";
   full.textContent = "build the full report";
   full.addEventListener("click", () => void buildDashboard());
-  body.append(glanceHead("the four-year report"), note, full);
+  const report = glanceSection(glanceHead("the four-year report"), note, full);
+
+  body.append(
+    ranges,
+    glanceGrid(reviews, active, glanceSection(fresh, priority), scheduled, learned, decks, windows, report),
+  );
+}
+
+function glanceSection(...parts: readonly HTMLElement[]): HTMLElement {
+  const section = document.createElement("div");
+  section.className = "glance-section";
+  section.append(...parts);
+  return section;
+}
+
+/** One column on a phone, two on a laptop. The order here is the phone's. */
+function glanceGrid(...sections: readonly HTMLElement[]): HTMLElement {
+  const grid = document.createElement("div");
+  grid.className = "glance-grid";
+  grid.append(...sections);
+  return grid;
 }
 
 function glanceSkeleton(): HTMLElement {
@@ -213,18 +232,20 @@ function glanceSkeleton(): HTMLElement {
     ["new tracks · 00 a day", [100, 100, 100, 0, 100, 90, 100, 40, 100, 100, 0, 100, 100, 70]],
     ["scheduled, next 14 days", [96, 84, 46, 60, 46, 76, 40, 66, 70, 90, 40, 64, 46, 54]],
   ];
-  for (const [heading, heights] of charts) {
-    wrap.appendChild(glanceHead(heading));
-    if (heading !== "scheduled, next 14 days") wrap.appendChild(glanceCompare("0,000", "14 days before: 0,000"));
-    wrap.appendChild(
+  const sections = charts.map(([heading, heights]) => {
+    const section = glanceSection(glanceHead(heading));
+    if (heading !== "scheduled, next 14 days") section.appendChild(glanceCompare("0,000", "14 days before: 0,000"));
+    section.appendChild(
       glanceBars(heights.map((value) => ({ label: "00", value, good: null, detail: "0000-00-00 · 00 reviews" }))),
     );
-    if (heading === "reviews") wrap.appendChild(glanceLegend(LOW_RECALL_LEGEND));
-    if (heading === "active time") wrap.appendChild(glanceLegendPlain(LEFT_OPEN_RULE));
+    if (heading === "reviews") section.appendChild(glanceLegend(LOW_RECALL_LEGEND));
+    if (heading === "active time") section.appendChild(glanceLegendPlain(LEFT_OPEN_RULE));
     if (heading.startsWith("new tracks")) {
-      wrap.appendChild(glanceLegendPlain("優先 · 00 waiting · 00 pieces first · all seen ~Mon 00 Dec"));
+      section.appendChild(glanceLegendPlain("優先 · 00 waiting · 00 pieces first · all seen ~Mon 00 Dec"));
     }
-  }
+    return section;
+  });
+  wrap.appendChild(glanceGrid(...sections));
   for (const control of wrap.querySelectorAll("button")) control.disabled = true;
   for (const chart of wrap.querySelectorAll(".glance-heat")) chart.removeAttribute("tabindex");
   const status = document.createElement("span");
@@ -239,9 +260,12 @@ function glanceSkeleton(): HTMLElement {
 }
 
 /** The three charts the range picker drives, redrawn in place from days already loaded. */
-function glanceHistory(g: Glance): HTMLElement {
-  const wrap = document.createElement("div");
-  const charts = document.createElement("div");
+function glanceHistory(
+  g: Glance,
+): { ranges: HTMLElement; reviews: HTMLElement; active: HTMLElement; fresh: HTMLElement } {
+  const reviews = glanceSection();
+  const active = glanceSection();
+  const fresh = document.createElement("div");
   const draw = (): void => {
     const view = rangeView(g.days, g.today.date, studyRange);
     const before = BEFORE_NAMES[studyRange];
@@ -265,7 +289,7 @@ function glanceHistory(g: Glance): HTMLElement {
     });
     const count = (n: number): string => n.toLocaleString();
 
-    charts.replaceChildren(
+    reviews.replaceChildren(
       glanceHead("reviews"),
       compare((span) => (span.reviews === 0 ? "0" : `${count(span.reviews)}, ${rememberedNote(span)}`)),
       glanceBars(
@@ -280,7 +304,8 @@ function glanceHistory(g: Glance): HTMLElement {
         })),
       ),
       glanceLegend(LOW_RECALL_LEGEND),
-
+    );
+    active.replaceChildren(
       glanceHead("active time"),
       compare((span) => spokenTime(span.activeMs)),
       glanceBars(
@@ -294,7 +319,8 @@ function glanceHistory(g: Glance): HTMLElement {
         ),
       ),
       glanceLegendPlain(LEFT_OPEN_RULE),
-
+    );
+    fresh.replaceChildren(
       glanceHead(daily ? `new tracks · ${g.newLimit} a day` : "new tracks"),
       compare((span) => count(span.firsts)),
       // By the day, bars scale to the limit, so a full day reaches the top and a short one shows it.
@@ -315,12 +341,11 @@ function glanceHistory(g: Glance): HTMLElement {
     );
     if (daily) {
       const full = view.bars.filter((span) => span.firsts >= g.newLimit).length;
-      charts.appendChild(glanceLegendPlain(`${full} full ${full === 1 ? "day" : "days"} of 14`));
+      fresh.appendChild(glanceLegendPlain(`${full} full ${full === 1 ? "day" : "days"} of 14`));
     }
   };
   draw();
-  wrap.append(glanceRanges(draw), charts);
-  return wrap;
+  return { ranges: glanceRanges(draw), reviews, active, fresh };
 }
 
 function glanceRanges(changed: () => void): HTMLElement {

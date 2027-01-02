@@ -37,7 +37,8 @@ the job, not what the app is.
    and `DECISIONS.md`, never a renumbering. Your own past rules are not his: when one
    turns out wrong (the "no fallback, no silent bill" rule of 2026-11-10), say so and
    replace it.
-5. **Release and deploy finished work without asking** (decision 72). Every deploy is a release (decision 59). Minor
+5. **Release and deploy finished work without asking** (decision 72), except a UI change: send Zach
+   screenshots before the commit, and commit and deploy on his OK (decision 98). Every deploy is a release (decision 59). Minor
    only for a SCHEMA/SYNC/ARCHIVE_VERSION change or a milestone (decision 65); everything
    else is a patch. Push the commit and tag, deploy, confirm by reading the live version,
    and report it as live. Don't deploy work he said to hold, or with gates red.
